@@ -13,6 +13,7 @@ Numeric Distribution = AVERAGE ( 'Fact TDP'[Numeric Distribution] )
 Weighted Distribution = AVERAGE ( 'Fact TDP'[Weighted Distribution] )
 
 // Velocity
+// NSV divided by TDP: sales per point of distribution.
 Sales per TDP   = DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point
 Offtake per TDP = DIVIDE ( [Total Offtake NSV], [TDP] )
 Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
@@ -20,6 +21,7 @@ Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
 // Growth
 Prev Month TDP = CALCULATE ( [TDP], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
 Last Year TDP  = CALCULATE ( [TDP], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+// TDP compared with Prev Month TDP, as a % of the previous month.
 TDP MoM Growth % = DIVIDE ( [TDP] - [Prev Month TDP], [Prev Month TDP] )
 TDP YoY Growth % = DIVIDE ( [TDP] - [Last Year TDP], [Last Year TDP] )
 
@@ -32,6 +34,7 @@ DIVIDE ( [TDP],
 // "is growth coming from better distribution or better velocity?"
 Sales Growth vs TDP Growth = [MoM Growth %] - [TDP MoM Growth %]
 
+// Label for why NSV moved: Distribution-led (TDP grew at least as fast as NSV), Velocity-led (NSV grew faster than TDP, or TDP has no figure), Mixed, or Declining (NSV not growing).
 Growth Driver =
 VAR sg = [MoM Growth %]
 VAR tg = [TDP MoM Growth %]

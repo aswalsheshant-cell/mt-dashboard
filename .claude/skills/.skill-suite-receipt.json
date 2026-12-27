@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "suite_version": "1.6.0",
-  "installed_at": "2026-10-16T20:33:25Z",
+  "suite_version": "1.7.0",
+  "installed_at": "2026-12-27T18:55:59Z",
   "source": "/home/user/mt-dashboard/skill-suite",
   "target": "/home/user/mt-dashboard/.claude/skills",
   "target_key": "project-claude",
@@ -146,6 +146,18 @@
       "version": "1.0.0",
       "sha256": {
         "SKILL.md": "ff561e878c913fca58feae354898d906d5148de496b8a11d67aa097dc5ddf8ca"
+      }
+    },
+    "project-state-recorder": {
+      "version": "1.0.0",
+      "sha256": {
+        "SKILL.md": "832b427c3a8fc7619bc8591798bbde9e32e06ee54b008f08dba395f3de379e76"
+      }
+    },
+    "stale-pr-port": {
+      "version": "1.0.0",
+      "sha256": {
+        "SKILL.md": "e12f2dea4cb6b95ede23efa0ef24a18616cfa5bb31f05d87af8c1cd8ff3ebddf"
       }
     },
     "finance-approval-reviewer": {

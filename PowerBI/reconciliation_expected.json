@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-11",
+  "generated": "2026-10-20",
   "basis": "SOURCE-SIDE EXPECTED VALUES. Not Desktop-verified. Compare with live DAX in the same period, filters and units.",
   "reference_baselines_lakh": {
     "FY26 Primary (MT basis)": "30684.99",
@@ -9,14 +9,15 @@
   },
   "offtake": {
     "folder": "RawDataFolders/Offtake_Monthly",
-    "files": 5,
-    "rows": 1137438,
+    "files": 6,
+    "rows": 1361803,
     "sha256": {
       "offtake_store_article_Apr_26.csv": "9f98d2df1d0e5ba399960b5e5a2983784993a7a0fb12e682cbc700d1f532d5af",
       "offtake_store_article_Aug_26.csv": "77faa873ffa9df4cec32c19065cbbb53669434a8ac4b1523e6a58834b1b214e5",
       "offtake_store_article_Jul_26.csv": "9786d5bb2587517fe66e9452923c1f2f6ab3c7e2ce62a66e249789717feb37fa",
       "offtake_store_article_Jun_26.csv": "b4ad1179e0d4afb28094ac07918b92f6ff51d1f1dee7ffff24aca8c31fedd574",
-      "offtake_store_article_May_26.csv": "cdf7744e4dc31cce9f0158a5b91f88beef3d449f3de84da5255c9f424a9d253f"
+      "offtake_store_article_May_26.csv": "cdf7744e4dc31cce9f0158a5b91f88beef3d449f3de84da5255c9f424a9d253f",
+      "offtake_store_article_Sep_26.csv": "a327ac2b005d1d218cffb765cd1efd3bbbb271a4bc3e1a4f40eeac3b9e704df0"
     },
     "source_unit": "lakh",
     "model_unit": "rupees",
@@ -26,17 +27,19 @@
         "2026-05": "452760599.5741772084553382000",
         "2026-06": "430475870.2160746860401620000",
         "2026-07": "406727911.0686374660867920000",
-        "2026-08": "463020915.0527208234015918000"
+        "2026-08": "463020915.0527208234015918000",
+        "2026-09": "368400546.0797749102272220000"
       },
       "monthly_lakh": {
         "2026-04": "4024.00",
         "2026-05": "4527.61",
         "2026-06": "4304.76",
         "2026-07": "4067.28",
-        "2026-08": "4630.21"
+        "2026-08": "4630.21",
+        "2026-09": "3684.01"
       },
       "fy_lakh": {
-        "FY27": "21553.85"
+        "FY27": "25237.86"
       },
       "unparsed_month_labels": []
     },
@@ -46,25 +49,27 @@
         "2026-05": "401942315.0105978460347532000",
         "2026-06": "384045725.0450093105857010000",
         "2026-07": "362146620.539331701206700000",
-        "2026-08": "390183012.3894520564985838000"
+        "2026-08": "390183012.3894520564985838000",
+        "2026-09": "332609243.4699211140956820000"
       },
       "monthly_lakh": {
         "2026-04": "3588.51",
         "2026-05": "4019.42",
         "2026-06": "3840.46",
         "2026-07": "3621.47",
-        "2026-08": "3901.83"
+        "2026-08": "3901.83",
+        "2026-09": "3326.09"
       },
       "fy_lakh": {
-        "FY27": "18971.68"
+        "FY27": "22297.78"
       },
       "unparsed_month_labels": []
     }
   },
   "primary_article": {
     "folder": "RawDataFolders/Primary_Article_Monthly",
-    "files": 17,
-    "rows": 362761,
+    "files": 18,
+    "rows": 382700,
     "sha256": {
       "primary_article_Apr_25.csv": "bc6765d94666d0ca3cd411f6e6548567c9affe049b6bb6e339e7f3f74ef79ca2",
       "primary_article_Apr_26.csv": "f63066b94456f0035e12a41027e16a78a452d90e0d5c6d21d30dd8a4a33e45a2",
@@ -82,7 +87,8 @@
       "primary_article_May_26.csv": "0c10f2d6b28bc8e10cdad72941e8273066635893205cd5041dc4714b2cac95c6",
       "primary_article_Nov_25.csv": "b1a675fb1395c14f08553bd45a2f4136be53b664210ea79dd28a468f39ad15d9",
       "primary_article_Oct_25.csv": "f3e739e277c19b2acb34e4d5bfd0830ab137e05c83fa1ca4b659fa7d67749331",
-      "primary_article_Sep_25.csv": "5a2a6ab49ceb4cb8d981cd145606e222bfb91cd1ff608086fdeaa11b91ed9b3d"
+      "primary_article_Sep_25.csv": "5a2a6ab49ceb4cb8d981cd145606e222bfb91cd1ff608086fdeaa11b91ed9b3d",
+      "primary_article_Sep_26.csv": "cb48de1fa0991d3fbbefde3ae8b9b6335c87713d881efff3ded46788ae5f0f56"
     },
     "source_unit": "rupees",
     "model_unit": "rupees",
@@ -104,7 +110,8 @@
         "2026-05": "441573960.55",
         "2026-06": "416737933.62",
         "2026-07": "492130936.29",
-        "2026-08": "365830177.38"
+        "2026-08": "365830177.38",
+        "2026-09": "377385317.35"
       },
       "monthly_lakh": {
         "2025-04": "3174.60",
@@ -123,11 +130,12 @@
         "2026-05": "4415.74",
         "2026-06": "4167.38",
         "2026-07": "4921.31",
-        "2026-08": "3658.30"
+        "2026-08": "3658.30",
+        "2026-09": "3773.85"
       },
       "fy_lakh": {
         "FY26": "32900.36",
-        "FY27": "22239.59"
+        "FY27": "26013.44"
       },
       "unparsed_month_labels": []
     }
@@ -140,9 +148,9 @@
         "SIS": "250.17"
       },
       "FY27": {
-        "EB2B": "1080.68",
-        "MT": "21075.63",
-        "SIS": "83.28"
+        "EB2B": "1267.17",
+        "MT": "24650.87",
+        "SIS": "95.40"
       }
     },
     "note": "MT is the model's MT basis. 16_Fact_PrimaryArticle.pq does not filter Channel, so an unfiltered Power BI total includes EB2B and SIS. The source FY text is inconsistent (FY'25-26, FY'26-27, FY27), so FY must come from Month."
@@ -241,15 +249,31 @@
     "fy": "FY27",
     "unit": "lakh",
     "by_master_channel": {
-      "EB2B": "1035.14",
-      "MT": "17936.36",
-      "RBC": "2582.17"
+      "EB2B": "1241.10",
+      "MT": "21056.68",
+      "RBC": "2940.08"
     },
-    "unmatched_chains_lakh": {
-      "Centro": "0.18"
-    },
-    "unmatched_total_lakh": "0.18",
+    "unmatched_chains_lakh": {},
+    "unmatched_total_lakh": "0.00",
     "note": "MT here = Chain Master Channel 'MT' after the alias step, which is what [Total MT NSV] sums. Unmatched chains drop out of it."
+  },
+  "sep26_split_patch": {
+    "file": "SeedData/DIST/DistPrimaryContWeightsArticle.csv",
+    "keys": 19,
+    "keys_not_summing_to_100": [],
+    "expected_after_refresh": "Unmapped Chain NSV for Sep-26 = 0 except RR Traders-MT (about 0 L). HTML dashboard: alloc.unmapped_nsv 104.81 -> 0.00 L; Primary total unchanged."
+  },
+  "q3_chain_target": {
+    "file": "SeedData/Masters/Q3_FY27_Chain_Target_Primary.csv",
+    "basis": "Primary",
+    "chains": 26,
+    "new_total_lakh": 12499.43,
+    "old_total_lakh": 10565.21,
+    "chains_without_primary_name_match": [
+      "Others",
+      "Spar"
+    ],
+    "measure_check": "[Q3 New Target Rs L] with no filter = new_total_lakh; [Q3 Old Target Rs L] = old_total_lakh"
   },
   "coverage_notes": [
     "Offtake_Monthly holds Apr-26 onward only. The FY26 Offtake baseline (Rs 31,119.88 L) lives in dashboard/data.js, so the Power BI model cannot reproduce it from this folder.",

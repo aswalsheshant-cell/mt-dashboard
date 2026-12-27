@@ -2,7 +2,7 @@
 
 Rebuilt by `scripts/audit_data_source_map.py`. Static map from the repo (model.bim, dashboard/*.html|js, config/data_source_registry.yml, Git, restricted_source_policy.yml).
 
-Generated 2026-10-15. References: 129. Missing: 0. Files in use: 122. Folders with more than one column layout: 13. Unpinned layouts: 0. Unreferenced files: 36.
+Generated 2026-12-27. References: 137. Missing: 0. Files in use: 129. Folders with more than one column layout: 13. Unpinned layouts: 0. Unreferenced files: 35.
 
 ## Missing references
 
@@ -106,6 +106,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 - layout `2f7ee619af` (7 columns): `ClaimDriver_Alias_Decisions_Q1_FY27.csv`
 - layout `3499ce614f` (25 columns): `ChainAccount_Mapping_Inferred.csv`
 - layout `3e07f960b5` (9 columns): `DistAllocationGovernance_FlaggedRows.csv`
+- layout `3f906412bc` (5 columns): `Chain_Primary_MoM_Control_Apr25_Sep26.csv`
 - layout `42a258a350` (11 columns): `Store_SO_Mapping.csv`
 - layout `4afd85a7ec` (12 columns): `CustomerCode_Zone_State_Mapping.csv`
 - layout `509ce16be0` (17 columns): `DistPrimary_FY24-25_CategorySplit_offtakemix.csv`
@@ -115,13 +116,15 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 - layout `b86d56f505` (2 columns): `DistPrimary_FY24-25_CategorySplit_summary.csv`
 - layout `bbc0cb9bb1` (10 columns): `Mapping_Corrections.csv`
 - layout `caf99b1125` (10 columns): `Vidarbha_Central_Zone_Stores.csv`
-- layout `d0d4430ab1` (5 columns): `ChainWisePrimarySale_Dump_Snapshot.csv`
+- layout `d0d4430ab1` (5 columns): `ChainWisePrimarySale_Dump_Additions.csv`, `ChainWisePrimarySale_Dump_Snapshot.csv`
 - layout `e4b5483b33` (11 columns): `EanAffinity_ResidualProposal.csv`
+- layout `f1c9102c7b` (4 columns): `ShipTo_Family_Aliases.csv`
   - only in `0543b5d449`: ``, ``, ``, ``, ``, `EAN`, ``, ``, ``, ``
   - only in `25c0c6fd59`: `Ship To Name`, `Direct/Distributor`, `Chain Name`, `Brand`, `Revised month`, `FY`, `Channel`, `Secondary contribution %`, `Confidence`, `Basis`
   - only in `2f7ee619af`: `Secondary_Name`, `Proposed_Chain`, `Evidence`, `Owner_Decision`, `Approver`, `Approval_Date`, `Approval_Reference`
   - only in `3499ce614f`: `Chain Name`, `Ship-To Name`, `Bill-To / Account (inferred)`, `Direct/Distributor`, `Brand`, `Month Logic`, `Months Covered`, `Month Range`, `Avg Cont%`, `Min Cont%`
   - only in `3e07f960b5`: `Eligibility_Tier`, `Month`, `Ship To Name`, `Brand`, `NSV (Lakh)`, `Eligibility Reasoning`, `Override_Action`, `Override_Chain`, `Override_Remarks`
+  - only in `3f906412bc`: `Direct/Distributor`, `Channel`, `Chain Name`, `MonthStart`, `NSV_Lakh`
   - only in `42a258a350`: `Month`, `Store Code`, `Employee ID 1`, `SO Name 1`, `Employee ID 2`, `SO Name 2`, `Employee ID 3`, `SO Name 3`, `Cont% 1`, `Cont% 2`
   - only in `4afd85a7ec`: `Customer Code`, `Customer Name / Ship-to Name`, `State`, `Zone`, `City / Location`, `Business Region / Sub-region`, `Chain Name`, `Account`, `Channel`, `Mapping Source`
   - only in `509ce16be0`: `Format`, `Ship To Direct/Distributor`, `Chain Name`, `State`, `Zone`, `Brand`, `Category`, `Sub_category`, `Range`, `Net Weight`
@@ -133,13 +136,16 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
   - only in `caf99b1125`: `s.no`, `Site Code`, `Site Name`, `Chain Name`, `City`, `State`, `Zone`, `Zone_Revised`, `Sub_Zone`, `Remap_Date`
   - only in `d0d4430ab1`: `Month`, `Bill to customer`, `Brand`, `Chain Name`, `NSV`
   - only in `e4b5483b33`: `Ship To Name`, `Month`, `Brand`, `Article/EAN`, `Current Chain`, `Proposed Chain`, `Affinity %`, `Confidence`, `Primary NSV (Lakh)`, `Evidence Basis`
+  - only in `f1c9102c7b`: `Family`, `Ship_To_Name`, `Basis`, `Status`
 
 ### `PowerBI/SeedData/Masters`
 - layout `03a13bfe94` (4 columns): `BrandMaster.csv`
 - layout `099be552e7` (8 columns): `PrimaryAllocationOverride.csv`
 - layout `16235bc545` (4 columns): `NielsenCompetitorMaster.csv`
+- layout `1e79f95e06` (6 columns): `RAG_Thresholds.csv`
 - layout `25b2875d7f` (8 columns): `NPI_List.csv`
 - layout `25e70e0b67` (7 columns): `Store_Universe_Overrides.csv`
+- layout `3a88b0eeb5` (10 columns): `Q3_FY27_Chain_Target_Primary.csv`
 - layout `3edce78ea2` (8 columns): `ForecastOverride.csv`
 - layout `438642d9f3` (8 columns): `ArticleMaster.csv`
 - layout `4672240f2a` (14 columns): `FY27_Monthly_GMV_MRP.csv`
@@ -162,6 +168,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 - layout `b5e89a9bb5` (17 columns): `PL_Expense_Input.csv`
 - layout `c507599dea` (4 columns): `Store_City_Corrections.csv`
 - layout `c5f9ee47ca` (6 columns): `ShipToMaster.csv`
+- layout `c7e41af655` (8 columns): `NPD_Article_Chain.csv`
 - layout `d1601b6772` (3 columns): `ShipToChannelMap.csv`
 - layout `d40d0bef37` (9 columns): `GST_Rate_QC_Table.csv`
 - layout `e1525ba683` (2 columns): `GST_Config.csv`
@@ -169,8 +176,10 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
   - only in `03a13bfe94`: `Brand`, `Brand Group`, `Brand Sort Order`, `Active`
   - only in `099be552e7`: `Month`, `Ship To Name`, `Chain`, `Brand`, `Override Cont%`, `Remarks`, `Evidence_Alignment`, `Evidence_Reference`
   - only in `16235bc545`: `Nielsen Category`, `Brand`, `Is Honasa`, `Competitor Sort Order`
+  - only in `1e79f95e06`: `Metric`, `Green`, `Amber`, `Red`, `Lower_Is_Better`, `Unit`
   - only in `25b2875d7f`: `EAN`, `Primary Article Code`, `Description`, `Brand`, `Category`, `Sub-category`, `First Primary Month`, `NPI FY`
   - only in `25e70e0b67`: `Chain`, `Offtake Chain`, `Store Count`, `Status`, `Note`, `Source`, `As Of`
+  - only in `3a88b0eeb5`: `FY`, `Quarter`, `Chain`, `Basis`, `Q3_Old_Target_L`, `Q3_New_Target_L`, `Unit`, `Source`, `Approved_By`, `Approved_Date`
   - only in `3edce78ea2`: `Month`, `Chain`, `Brand`, `Category`, `Article Code`, `Manual Forecast NSV`, `Growth Assumption %`, `Remarks`
   - only in `438642d9f3`: `Article Code`, `Article Description`, `EAN Code`, `Brand`, `Category`, `Sub-category`, `Range`, `Pack Size`
   - only in `4672240f2a`: `Month`, `GMV_MRP_Sales_L`, `NSV_Control_L`, `Source_File`, `Source_SHA256`, `Source_Sheet`, `Field`, `Extraction_Rule`, `Rows_Total`, `Rows_After_Exclusion`
@@ -193,6 +202,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
   - only in `b5e89a9bb5`: `Month`, `FY`, `Chain`, `Customer Code`, `Customer Name`, `Zone`, `State`, `Brand`, `Category`, `Sub Category`
   - only in `c507599dea`: `Chain Name`, `Site Code`, `City`, `Basis`
   - only in `c5f9ee47ca`: `Ship To Name`, `Direct/Distributor`, `Primary Chain`, `Zone`, `State`, `Chains Served`
+  - only in `c7e41af655`: `Chain`, `EAN`, `Article`, `NPI Cohort FY`, `First Sale FY`, `First Sale Month`, `History Months Before First Sale`, `Launch Confirmation`
   - only in `d1601b6772`: `Ship To Name`, `Channel`, `Source`
   - only in `d40d0bef37`: `Category`, `HSN_Code`, `Pre_GST_Rate_Pct`, `Post_GST_Rate_Pct`, `Effective_From`, `Confidence`, `Finance_Approved`, `Impact_on_TOT_pct`, `Note`
   - only in `e1525ba683`: `GST_Cutover_Date`, `Note`
@@ -247,7 +257,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 | `PowerBI/RawDataFolders/Primary_Aug26_FY27.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Registry: primary_aug26_adhoc |
 | `PowerBI/RawDataFolders/Primary_ShipTo_Monthly/Primary_ShipTo_FY24-25.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Power Query: Fact Primary ShipTo |
 | `PowerBI/RawDataFolders/Primary_ShipTo_Monthly/Primary_ShipTo_FY24-26_Composite.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Power Query: Fact Primary ShipTo |
-| `PowerBI/RawDataFolders/Primary_ShipTo_Monthly/Primary_ShipTo_FY25-26_to_May26.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Power Query: Dist Cont Weights; Power Query: Fact Primary ShipTo |
+| `PowerBI/RawDataFolders/Primary_ShipTo_Monthly/Primary_ShipTo_FY25-26_to_May26.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Power Query: Fact Primary ShipTo |
 | `PowerBI/RawDataFolders/Promo_Calendar/promo_mechanics_Sep_2026.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Power Query: Dim Promo Calendar |
 | `PowerBI/RawDataFolders/SecondarySales_Monthly/secondary_sales_brand_Jul_Aug_FY27.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Power Query: Fact Secondary Sales; Power Query: Fact Secondary TOT Hierarchy |
 | `PowerBI/RawDataFolders/SecondarySales_Monthly/secondary_sales_brand_Q1_FY27.csv` | yes | CUSTOMER_STORE_ARTICLE_RAW | Power Query: Fact Secondary Sales; Power Query: Fact Secondary TOT Hierarchy |
@@ -263,12 +273,16 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 | `PowerBI/SeedData/Account/Account_Assortment.csv` | yes | - | Power Query: Fact Account Assortment |
 | `PowerBI/SeedData/Account/Account_Category_Geo.csv` | yes | - | Power Query: Fact Account Category Geo |
 | `PowerBI/SeedData/Account/Account_Category_Monthly.csv` | yes | - | Power Query: Fact Account Category |
+| `PowerBI/SeedData/DIST/DistPrimaryContWeightsArticle.csv` | yes | - | Power Query: Dist Cont Weights |
 | `PowerBI/SeedData/Distribution/UniverseMT.csv` | yes | - | Registry: mt_universe_store_master |
 | `PowerBI/SeedData/Forecast/PO_Fill_Rate_Monthly_Apr25_to_Aug26.csv` | yes | - | Registry: po_fill_rate_monthly |
+| `PowerBI/SeedData/Mapping/ChainWisePrimarySale_Dump_Additions.csv` | yes | - | Power Query: Dist Cont Weights |
+| `PowerBI/SeedData/Mapping/ChainWisePrimarySale_Dump_Snapshot.csv` | yes | - | Power Query: Dist Cont Weights |
 | `PowerBI/SeedData/Mapping/ClaimDriver_Alias_Decisions_Q1_FY27.csv` | yes | - | Registry: distributor_claim_q1_fy27 |
 | `PowerBI/SeedData/Mapping/CustomerCode_Zone_State_Mapping.csv` | yes | - | Power Query: Customer Code Zone Master |
 | `PowerBI/SeedData/Mapping/DistCont_Patch_Approved_2026-07-04.csv` | yes | - | Power Query: Dist Cont Weights |
 | `PowerBI/SeedData/Mapping/DistPrimary_Sheet1_FY24-25.csv` | yes | - | Registry: fy25_secondary_chain_brand_detail |
+| `PowerBI/SeedData/Mapping/ShipTo_Family_Aliases.csv` | yes | - | Power Query: Dist Cont Weights |
 | `PowerBI/SeedData/Mapping/Store_SO_Mapping.csv` | yes | EMPLOYEE_RAW | Power Query: Store SO Mapping |
 | `PowerBI/SeedData/Masters/ArticleMaster.csv` | yes | - | Power Query: Article Master |
 | `PowerBI/SeedData/Masters/AssumptionTable.csv` | yes | - | Power Query: Assumption Table |
@@ -281,6 +295,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 | `PowerBI/SeedData/Masters/ForecastOverride.csv` | yes | - | Power Query: Forecast Override |
 | `PowerBI/SeedData/Masters/GST_Config.csv` | yes | - | Power Query: GST Config |
 | `PowerBI/SeedData/Masters/GST_Rate_QC_Table.csv` | yes | - | Power Query: GST Rate QC Table |
+| `PowerBI/SeedData/Masters/NPD_Article_Chain.csv` | yes | - | Power Query: NPD Article Chain |
 | `PowerBI/SeedData/Masters/NPI_List.csv` | yes | - | Registry: npi_list_fy27 |
 | `PowerBI/SeedData/Masters/NielsenCompetitorMaster.csv` | yes | - | Power Query: Nielsen Competitor Master |
 | `PowerBI/SeedData/Masters/Nielsen_Deck_StateExposure.csv` | yes | - | Power Query: Nielsen Deck State Exposure |
@@ -288,6 +303,8 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 | `PowerBI/SeedData/Masters/PL_Distributor_Claim_Monthly_Allocated_Q1_FY27.csv` | yes | - | Power Query: PL Expense Input |
 | `PowerBI/SeedData/Masters/PL_Expense_Input.csv` | yes | - | Power Query: PL Expense Input |
 | `PowerBI/SeedData/Masters/PrimaryAllocationOverride.csv` | yes | - | Power Query: Primary Allocation Override |
+| `PowerBI/SeedData/Masters/Q3_FY27_Chain_Target_Primary.csv` | yes | - | Power Query: Q3 Chain Target |
+| `PowerBI/SeedData/Masters/RAG_Thresholds.csv` | yes | - | Power Query: Dim RAG Threshold |
 | `PowerBI/SeedData/Masters/ShipToChannelMap.csv` | yes | - | Power Query: Fact Primary ShipTo |
 | `PowerBI/SeedData/Masters/ShipToMaster.csv` | yes | - | Power Query: Ship-To Master |
 | `PowerBI/SeedData/Masters/StoreMaster.csv` | yes | - | Power Query: Store Master |
@@ -355,13 +372,12 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 - `PowerBI/SeedData/Account/Account_Category_Map.csv`
 - `PowerBI/SeedData/DIST/ChainAllocationWeights.csv`
 - `PowerBI/SeedData/DIST/ChainAllocationWeights_provenance.json`
-- `PowerBI/SeedData/DIST/DistPrimaryContWeightsArticle.csv`
 - `PowerBI/SeedData/Forecast/PO_Fill_Rate_QC.json`
 - `PowerBI/SeedData/Forecast/PO_Unfilled_Reasons_Monthly_Apr25_to_Aug26.csv`
 - `PowerBI/SeedData/Forecast/PO_vs_Target_Monthly_FY27.csv`
 - `PowerBI/SeedData/Mapping/ChainAccount_Mapping_Inferred.csv`
 - `PowerBI/SeedData/Mapping/ChainAccount_Mapping_PriorityView.csv`
-- `PowerBI/SeedData/Mapping/ChainWisePrimarySale_Dump_Snapshot.csv`
+- `PowerBI/SeedData/Mapping/Chain_Primary_MoM_Control_Apr25_Sep26.csv`
 - `PowerBI/SeedData/Mapping/CustomerCode_Zone_State_Exceptions.csv`
 - `PowerBI/SeedData/Mapping/DistAllocationGovernance_FlaggedRows.csv`
 - `PowerBI/SeedData/Mapping/DistCont_Patch_Proposed.csv`
