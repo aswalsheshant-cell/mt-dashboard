@@ -80,7 +80,7 @@ zero, never invent an expected value.** Every BLOCKED row below states exactly w
 | Business definition | `PRIMARY_OFFTAKE_GAP` — computed only on the matched-chain universe, never blended with unmatched chains |
 | Authoritative source | `primary_offtake_gap_block()` |
 | PUBLISHED DATA | By month: Apr +1488.35, May +396.32, Jun +326.92, Jul +1299.84, **Aug −316.83** (Offtake > Primary that month) — real, signed values, not smoothed |
-| Comparability disclosure (already in the data itself) | `"NOT_FULLY_COMPARABLE: FY27 Primary total still includes EB2B/SIS (~5.2% of FY27 Primary); Offtake is MT-only by construction. Shown for trend direction, not as a precise like-for-like ratio."` — this is the published payload's own field, not this document's interpretation |
+| Comparability disclosure (already in the data itself) | `"COMPARABLE: FY27 Primary = MT channel only (eB2B and SIS taken out; Nykaa (FSN) bills eB2B so it is out too). Offtake = MT chains with Nykaa (FSN) taken out ..."` (FY27 gap = 3,065.78 L, MT Primary 21,075.63 vs Offtake 18,009.85; `NOT_FULLY_COMPARABLE` is still emitted if the MT-only series is missing) — this is the published payload's own field, not this document's interpretation |
 | POWER BI MODEL | BLOCKED — and per `docs/METRIC_REGISTRY.md`'s own finding, even if reachable, the DAX version would be **wrong to trust as-is**: `01_CoreMeasures.dax`'s gap measure subtracts raw totals without the matched-universe restriction Python applies (classified `DIFFERENT`, not `PARTIAL`, in that registry) |
 | DASHBOARD | NOT_INDEPENDENTLY_VERIFIED_THIS_PASS |
 | Tolerance | N/A — directional metric, disclosed as such |

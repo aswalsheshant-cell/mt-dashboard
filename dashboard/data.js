@@ -1346,6 +1346,15 @@ window.DASH = {
     }
    },
    "basis": "Distinct POS Site Code per chain from store x article offtake (Reliance Brand Counter rows excluded, same rows as offtake NSV). Not the 426 SAP billing-code universe."
+  },
+  "gap_excluded_monthly_fy27": {
+   "Nykaa (FSN)": [
+    228.83,
+    207.87,
+    216.67,
+    206.64,
+    175.13
+   ]
   }
  },
  "unit_economics": {
@@ -2899996,7 +2900005,152 @@ window.DASH = {
     ],
     "unit": "INR Lakh",
     "note": "EXACT FY27 primary actuals from the FULL (uncapped) article-wise primary, chain-allocated (Dist. rows split by secondary cont%). The other report blocks' source workbook ends at Mar'26, so this FY lives only here. MRP basis = 'Total MRP sales'.",
-    "chain_alloc_note": "June-26 chain allocation is derived using the nearest available distributor primary mix because June chain-level ShipTo data was unavailable. April and May chain allocation uses actual invoice data. Total NSV and monthly totals are exact actuals; only the within-June chain split is derived."
+    "chain_alloc_note": "June-26 chain allocation is derived using the nearest available distributor primary mix because June chain-level ShipTo data was unavailable. April and May chain allocation uses actual invoice data. Total NSV and monthly totals are exact actuals; only the within-June chain split is derived.",
+    "monthly_mt_canon": [
+     4800.33,
+     4231.73,
+     3941.41,
+     4701.89,
+     3400.27
+    ],
+    "by_chain_mt": [
+     {
+      "name": "DMart",
+      "nsv": 8605.95
+     },
+     {
+      "name": "Reliance Retail",
+      "nsv": 5353.41
+     },
+     {
+      "name": "Apollo",
+      "nsv": 4168.43
+     },
+     {
+      "name": "Lulu",
+      "nsv": 609.9
+     },
+     {
+      "name": "Wellness Forever",
+      "nsv": 398.72
+     },
+     {
+      "name": "Metro C&C",
+      "nsv": 370.87
+     },
+     {
+      "name": "Health & Glow",
+      "nsv": 351.9
+     },
+     {
+      "name": "VMM",
+      "nsv": 304.18
+     },
+     {
+      "name": "More Retail",
+      "nsv": 263.92
+     },
+     {
+      "name": "Sancus (RMT)",
+      "nsv": 252.73
+     },
+     {
+      "name": "Trent",
+      "nsv": 58.25
+     },
+     {
+      "name": "Frankross",
+      "nsv": 45.76
+     },
+     {
+      "name": "V-Mart",
+      "nsv": 45.61
+     },
+     {
+      "name": "Walmart",
+      "nsv": 44.19
+     },
+     {
+      "name": "Spencer",
+      "nsv": 36.78
+     },
+     {
+      "name": "Ratnadeep",
+      "nsv": 25.03
+     },
+     {
+      "name": "Arambagh",
+      "nsv": 24.55
+     },
+     {
+      "name": "National Mart",
+      "nsv": 18.84
+     },
+     {
+      "name": "Deal Share",
+      "nsv": 18.37
+     },
+     {
+      "name": "Dabur New U",
+      "nsv": 17.39
+     },
+     {
+      "name": "Guardian",
+      "nsv": 9.81
+     },
+     {
+      "name": "Sumo Save",
+      "nsv": 9.79
+     },
+     {
+      "name": "Pothys",
+      "nsv": 8.53
+     },
+     {
+      "name": "Sasta Sundar",
+      "nsv": 7.76
+     },
+     {
+      "name": "WH-Smith",
+      "nsv": 6.16
+     },
+     {
+      "name": "B&N",
+      "nsv": 6.06
+     },
+     {
+      "name": "Apna Mart",
+      "nsv": 5.27
+     },
+     {
+      "name": "Trilife",
+      "nsv": 2.95
+     },
+     {
+      "name": "Hypermax City Private Limited",
+      "nsv": 2.68
+     },
+     {
+      "name": "CARREFOUR",
+      "nsv": 2.48
+     },
+     {
+      "name": "Max Hyper",
+      "nsv": 1.12
+     },
+     {
+      "name": "Medanta",
+      "nsv": 0.82
+     },
+     {
+      "name": "Relay",
+      "nsv": -0.07
+     },
+     {
+      "name": "Sohum Shoppe",
+      "nsv": -2.51
+     }
+    ]
    }
   },
   "same_period": {
@@ -2999539,41 +2999693,41 @@ window.DASH = {
     "rows": [
      {
       "month": "Apr-26",
-      "primary": 5076.86,
-      "offtake": 3588.51,
-      "gap": 1488.3499999999995,
-      "ratio": 1.415
+      "primary": 4800.33,
+      "offtake": 3359.68,
+      "gap": 1440.65,
+      "ratio": 1.429
      },
      {
       "month": "May-26",
-      "primary": 4415.74,
-      "offtake": 4019.42,
-      "gap": 396.3199999999997,
-      "ratio": 1.099
+      "primary": 4231.73,
+      "offtake": 3811.55,
+      "gap": 420.1799999999994,
+      "ratio": 1.11
      },
      {
       "month": "Jun-26",
-      "primary": 4167.38,
-      "offtake": 3840.46,
-      "gap": 326.9200000000001,
-      "ratio": 1.085
+      "primary": 3941.41,
+      "offtake": 3623.79,
+      "gap": 317.6199999999999,
+      "ratio": 1.088
      },
      {
       "month": "Jul-26",
-      "primary": 4921.31,
-      "offtake": 3621.47,
-      "gap": 1299.8400000000006,
-      "ratio": 1.359
+      "primary": 4701.89,
+      "offtake": 3414.83,
+      "gap": 1287.0600000000004,
+      "ratio": 1.377
      },
      {
       "month": "Aug-26",
-      "primary": 3658.3,
-      "offtake": 3975.13,
-      "gap": -316.8299999999999,
-      "ratio": 0.92
+      "primary": 3400.27,
+      "offtake": 3800.0,
+      "gap": -399.73,
+      "ratio": 0.895
      }
     ],
-    "comparable_note": "NOT_FULLY_COMPARABLE: FY27 Primary total still includes EB2B/SIS (~5.2% of FY27 Primary per fyx_primary.by_channel); Offtake is MT-only by construction. Shown for trend direction, not as a precise like-for-like ratio."
+    "comparable_note": "COMPARABLE: FY27 Primary = MT channel only (eB2B and SIS taken out; Nykaa (FSN) bills eB2B so it is out too). Offtake = MT chains with Nykaa (FSN) taken out, Reliance Brand Counter already partitioned out. Both sides cover the same chains."
    },
    "by_chain": {
     "matched": [
@@ -2999611,13 +2999765,6 @@ window.DASH = {
       "offtake": 265.71,
       "gap": 105.16000000000003,
       "ratio": 1.396
-     },
-     {
-      "name": "Azorte",
-      "primary": 81.85,
-      "offtake": 0.45,
-      "gap": 81.39999999999999,
-      "ratio": 181.889
      },
      {
       "name": "More Retail",
@@ -2999690,13 +2999837,6 @@ window.DASH = {
       "ratio": 1.198
      },
      {
-      "name": "Nykaa (FSN)",
-      "primary": 1041.59,
-      "offtake": 1035.14,
-      "gap": 6.449999999999818,
-      "ratio": 1.006
-     },
-     {
       "name": "V-Mart",
       "primary": 45.61,
       "offtake": 49.43,
@@ -2999725,13 +2999865,6 @@ window.DASH = {
       "ratio": 1.604
      },
      {
-      "name": "Broadway",
-      "primary": -1.73,
-      "offtake": 0.54,
-      "gap": -2.27,
-      "ratio": -3.204
-     },
-     {
       "name": "Sumo Save",
       "primary": 9.79,
       "offtake": 8.04,
@@ -2999744,13 +2999877,6 @@ window.DASH = {
       "offtake": 25.79,
       "gap": -1.2399999999999984,
       "ratio": 0.952
-     },
-     {
-      "name": "Shoppers Stop",
-      "primary": 3.16,
-      "offtake": 2.0,
-      "gap": 1.1600000000000001,
-      "ratio": 1.58
      },
      {
       "name": "B&N",
@@ -2999788,10 +2999914,6 @@ window.DASH = {
       "primary": 18.37
      },
      {
-      "name": "Eremedium",
-      "primary": 39.09
-     },
-     {
       "name": "Hypermax City Private Limited",
       "primary": 2.68
      },
@@ -2999822,6 +2999944,14 @@ window.DASH = {
     ],
     "offtake_only": [
      {
+      "name": "Azorte",
+      "offtake": 0.45
+     },
+     {
+      "name": "Broadway",
+      "offtake": 0.54
+     },
+     {
       "name": "Centro",
       "offtake": 0.18
      },
@@ -2999830,11 +2999960,22 @@ window.DASH = {
       "offtake": 1.13
      },
      {
+      "name": "Shoppers Stop",
+      "offtake": 2.0
+     },
+     {
       "name": "Trent/Westside",
       "offtake": 16.49
      }
     ],
-    "coverage_note": "28 chains in both series, 11 Primary-only (no Offtake series), 3 Offtake-only (no Primary series) -- gap/ratio computed only for matched chains"
+    "coverage_note": "24 chains in both series, 10 Primary-only (no Offtake series), 6 Offtake-only (no Primary series) -- gap/ratio computed only for matched chains"
+   },
+   "scope": {
+    "primary": "MT channel",
+    "offtake": "MT chains",
+    "excluded_chains": [
+     "Nykaa (FSN)"
+    ]
    }
   },
   "note": "Primary-Offtake Gap = Primary NSV - Offtake NSV. Neutral label deliberately used instead of 'inventory' -- the gap may reflect inventory movement, timing/cutoff, returns, channel or coverage differences, or other business processes not evidenced here."

@@ -1522,6 +1522,12 @@ def pos_store_block(site_sink, existing=None):
     return out
 
 
+# Chains left out of the Primary-vs-Offtake gap on both sides (decision: leadership,
+# 2026-12-27). Nykaa (FSN) bills eB2B in Primary but is an Offtake chain, so it is
+# not like-for-like; it stays visible in its own chain rows elsewhere.
+GAP_EXCLUDED_CHAINS = ("Nykaa (FSN)",)
+
+
 def patch_offtake_new_months(offtake, chain_month, zsm, brand_month=None):
     """Merge chain-month / (zone,state)-month NSV aggregates (from
     load_offtake_article_files) into an EXISTING offtake_block() output.
@@ -1608,6 +1614,14 @@ def patch_offtake_new_months(offtake, chain_month, zsm, brand_month=None):
                 monthly_vals.append(existing_month_vals.get(mo, 0.0))
         offtake[f"months_{lo}"] = combined_months
         offtake[f"monthly_{lo}"] = monthly_vals
+        # Monthly series of chains the Primary-vs-Offtake gap leaves out on BOTH sides
+        # (GAP_EXCLUDED_CHAINS). Written only when the source covers every month already
+        # in this FY, so the series always lines up with months_<fy>.
+        if set(existing_months) <= set(new_months_of_tag):
+            for _ex in GAP_EXCLUDED_CHAINS:
+                if _ex in chain_month:
+                    offtake.setdefault(f"gap_excluded_monthly_{lo}", {})[_ex] = [
+                        r2(chain_month[_ex].get(mo, 0.0)) for mo in combined_months]
         if brand_month:
             if set(existing_months) <= set(new_months_of_tag):
                 _bidx = {b["name"]: b for b in offtake.setdefault("by_brand", [])}
@@ -3040,6 +3054,31 @@ def primary_offtake_gap_block(primary, offtake, fyx_all):
         fyx = fyx_all[tag]
         k = tag.lower()
         if fyx and fyx.get("monthly_canon") and offtake.get(f"monthly_{k}"):
+            _ex = offtake.get(f"gap_excluded_monthly_{k}") or {}
+            _om = offtake[f"months_{k}"]
+            if (fyx.get("monthly_mt_canon") and fyx.get("by_chain_mt") is not None
+                    and all(c in _ex for c in GAP_EXCLUDED_CHAINS)):
+                # Like-for-like window: Primary MT channel vs Offtake MT chains, with the
+                # excluded chains (Nykaa FSN) taken out of Offtake. FSN is already outside
+                # Primary's MT channel (it bills eB2B).
+                _off_vals = [round(v - sum(_ex[c][i] for c in GAP_EXCLUDED_CHAINS), 2)
+                             for i, v in enumerate(offtake[f"monthly_{k}"])]
+                _skip = set(GAP_EXCLUDED_CHAINS)
+                _note = (f"COMPARABLE: {tag} Primary = MT channel only (eB2B and SIS taken out; "
+                         "Nykaa (FSN) bills eB2B so it is out too). Offtake = MT chains with "
+                         f"{', '.join(GAP_EXCLUDED_CHAINS)} taken out, Reliance Brand Counter "
+                         "already partitioned out. Both sides cover the same chains.")
+                fyx_windows[k] = {
+                    "by_month": _by_month(fyx["months_canon"], fyx["monthly_mt_canon"],
+                                          _om, _off_vals, _note),
+                    "by_chain": _by_chain(
+                        {c["name"]: c["nsv"] for c in fyx["by_chain_mt"] if c["name"] not in _skip},
+                        {c["name"]: c[k] for c in offtake.get("by_chain", [])
+                         if c.get(k) and c["name"] not in _skip}),
+                    "scope": {"primary": "MT channel", "offtake": "MT chains",
+                              "excluded_chains": list(GAP_EXCLUDED_CHAINS)},
+                }
+                continue
             fyx_windows[k] = {
                 "by_month": _by_month(
                     fyx["months_canon"], fyx["monthly_canon"],
@@ -6498,6 +6537,7 @@ def detail_records_real(src, max_rows=20000, output_dir=None):
         _acct = _nonmt.groupby(["_Chain", "_Chan"])["_NSV"].sum()
         _mt_chains = set(fx_mt["_Chain"])
         mser = fx.groupby("_M")["_NSV"].sum()
+        mser_mt = fx_mt.groupby("_M")["_NSV"].sum()
         _months_present = [m for m in _ORDER if m in set(fx["_M"])]
         # Canonical "Mon-YY" labels (e.g. "Apr-26") matching MONTHS/offtake format so
         # the overview trend chart can extend the Primary line into FY27 months without
@@ -6516,6 +6556,10 @@ def detail_records_real(src, max_rows=20000, output_dir=None):
             "months_canon": _months_canon,
             "monthly": [r2(float(mser.get(m, 0.0))) for m in _ORDER],
             "monthly_canon": [r2(float(mser.get(m, 0.0))) for m in _months_present],
+            # MT channel only (eB2B / SIS taken out; Nykaa FSN bills eB2B so it is out too).
+            # Used by the Primary-vs-Offtake gap so both sides cover the same chains.
+            "monthly_mt_canon": [r2(float(mser_mt.get(m, 0.0))) for m in _months_present],
+            "by_chain_mt": _aggx("_Chain", fx=fx_mt),
             "by_chain": _aggx("_Chain"), "by_zone": _aggx("_Zone", fx=fx_mt),
             "by_zone_basis": ("MT channel only (B1/CB-01, MT Leadership decision 2026-10-01): "
                               "eB2B and SIS are reported under their own channel in by_channel, "
