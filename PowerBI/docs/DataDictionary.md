@@ -54,7 +54,7 @@ Column → table → type → meaning.
 |---|---|---|
 | 🔒 Primary NSV | number | Primary net sales value (₹). |
 | 🔒 Primary Qty | number | Primary units. |
-| 🔒 Offtake NSV | number | Offtake / secondary net sales value (₹). |
+| 🔒 Offtake NSV | number | Offtake / secondary net sales value (₹, absolute rupees). Source files carry it in Lakh; Power Query 11 multiplies by 100000 on load. |
 | 🔒 Offtake Qty | number | Offtake units. |
 | MRP Sales | number | Sales at MRP (gross proxy). |
 

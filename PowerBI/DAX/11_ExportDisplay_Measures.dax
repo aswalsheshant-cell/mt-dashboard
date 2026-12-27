@@ -9,9 +9,9 @@
 //                    then "Qty L". Quantity NEVER borrows the value Cr/L
 //                    thresholds — keep the two unit families separate.
 //
-// All base measures here assume Fact tables in Lakh/units as loaded by the
-// PowerQuery scripts. If your source is already in absolute ₹ (not Lakh),
-// adjust the /10000000 and /100000 divisors accordingly — see DataDictionary.md.
+// All base measures here assume Fact tables in ABSOLUTE RUPEES / units (the model
+// convention, see DataDictionary.md). Offtake NSV arrives in Lakh and is converted
+// x100000 in PowerQuery/11, so the /10000000 (Cr) and /100000 (L) divisors hold.
 // =====================================================================
 
 // ---------- VALUE LABELS (₹ Cr / ₹ L, smart-switch at ₹100 L) ----------

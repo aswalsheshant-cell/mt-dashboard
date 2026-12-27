@@ -275,8 +275,8 @@ in
 //   Sales Qty, MRP Sales Value, NSV, Per pc, With Tax, Margin, Revised Month,
 //   Month, Year, PPT Category
 //
-// Offtake is maintained MONTHLY (store x article). NSV = offtake net value
-// (LAKH in the source files -- see unit note in DataDictionary). This is the secondary/offtake validation base for the article
+// Offtake is maintained MONTHLY (store x article). NSV = offtake net value.
+// Source files carry NSV in LAKH; this query converts to absolute rupees (x100000). This is the secondary/offtake validation base for the article
 // eligibility gate (DAX 09) — no allocation logic changed here.
 // =====================================================================
 let
@@ -349,11 +349,15 @@ let
         {"Brand", each Text.Trim(Text.From(_)), type text}
     }),
 
+    // ---- unit: source NSV is in LAKH; the model holds absolute rupees (like Primary,
+    // MRP Sales and every Cr/L display measure), so convert once here. ----
+    ScaleNSV = Table.TransformColumns(Trimmed, {{"Offtake NSV", each if _ = null then null else _ * 100000, type number}}),
+
     // ---- chain standardisation: raw spelling -> Chain Master name via [Chain Alias] ----
     // (unknown spellings are kept as-is so they show up as unmapped, never dropped)
     AliasTbl = #"Chain Alias",
     AliasRec = Record.FromList(AliasTbl[Chain], AliasTbl[Alias]),
-    FixChain = Table.TransformColumns(Trimmed, {{"Chain", each
+    FixChain = Table.TransformColumns(ScaleNSV, {{"Chain", each
         let k = Text.Lower(Text.Trim(Text.From(_)))
         in  if k <> "" and Record.HasFields(AliasRec, k) then Record.Field(AliasRec, k) else _, type text}}),
 

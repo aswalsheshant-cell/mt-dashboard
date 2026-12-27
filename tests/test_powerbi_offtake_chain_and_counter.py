@@ -94,6 +94,22 @@ class DaxRules(unittest.TestCase):
         p = (DAX / "07_PrimaryAllocation_Measures.dax").read_text()
         self.assertIn("Secondary Offtake NSV = [Total MT NSV]", p)
 
+    def test_offtake_nsv_converted_lakh_to_rupees(self):
+        """Source NSV is lakh (NSV*1e5 ~ 0.54 x MRP Sales); model is rupees like Primary."""
+        pq = (PQ / "11_Fact_OfftakeSales.pq").read_text()
+        self.assertRegex(pq, r'ScaleNSV\s*=.*"Offtake NSV".*\*\s*100000')
+        self.assertIn("FixChain = Table.TransformColumns(ScaleNSV", pq)
+        # sanity on real data: lakh x 1e5 must sit below MRP sales value (rupees)
+        n = mrp = 0.0
+        for f in CSVS[:1]:
+            for r in csv.DictReader(open(f, encoding="utf-8-sig", newline="")):
+                try:
+                    n += float(r["NSV"] or 0) * 100000
+                    mrp += float(r["MRP Sales Value"] or 0)
+                except ValueError:
+                    pass
+        self.assertTrue(0.3 < n / mrp < 0.8, n / mrp)
+
     def test_alias_csv_not_stale(self):
         import subprocess, sys
         r = subprocess.run([sys.executable, str(REPO / "scripts/build_chain_alias_csv.py"), "--check"])
