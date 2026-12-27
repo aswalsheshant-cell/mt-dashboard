@@ -15,16 +15,20 @@ Total Primary Qty = SUM ( 'Fact Primary Article'[Primary Qty] )
 Total MRP Sales   = SUM ( 'Fact Offtake Sales'[MRP Sales] )
 
 // ---------- RELIANCE BRAND COUNTER (RBC) ISOLATION ----------
+// MT = offtake of MT chains with the Reliance staffed Brand Counter taken out
+// (counter POS is already inside Reliance's total -> no double count). OFFTAKE ONLY:
+// Primary never uses this flag.
 Total MT NSV =
     CALCULATE (
         [Total Offtake NSV],
-        'Chain Master'[Channel] = "MT"
+        'Chain Master'[Channel] = "MT",
+        'Fact Offtake Sales'[Is Brand Counter] = FALSE ()
     )
 
 Total RBC NSV =
     CALCULATE (
         [Total Offtake NSV],
-        'Chain Master'[Channel] = "RBC"
+        'Fact Offtake Sales'[Is Brand Counter] = TRUE ()
     )
 
 RBC % of Total =

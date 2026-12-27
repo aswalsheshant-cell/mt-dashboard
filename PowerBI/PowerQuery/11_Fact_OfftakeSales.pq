@@ -13,7 +13,7 @@
 //   Month, Year, PPT Category
 //
 // Offtake is maintained MONTHLY (store x article). NSV = offtake net value
-// (rupees). This is the secondary/offtake validation base for the article
+// (LAKH in the source files -- see unit note in DataDictionary). This is the secondary/offtake validation base for the article
 // eligibility gate (DAX 09) — no allocation logic changed here.
 // =====================================================================
 let
@@ -86,8 +86,28 @@ let
         {"Brand", each Text.Trim(Text.From(_)), type text}
     }),
 
+    // ---- chain standardisation: raw spelling -> Chain Master name via [Chain Alias] ----
+    // (unknown spellings are kept as-is so they show up as unmapped, never dropped)
+    AliasTbl = #"Chain Alias",
+    AliasRec = Record.FromList(AliasTbl[Chain], AliasTbl[Alias]),
+    FixChain = Table.TransformColumns(Trimmed, {{"Chain", each
+        let k = Text.Lower(Text.Trim(Text.From(_)))
+        in  if k <> "" and Record.HasFields(AliasRec, k) then Record.Field(AliasRec, k) else _, type text}}),
+
+    // ---- Reliance staffed Brand Counter rows (offtake only) ----
+    // Source tags them chain "Reliance" + Store Type "Brand Counter". Flag them and move
+    // to chain "Reliance Brand Counter" so MT excludes them (no double count). Primary
+    // never reads this flag.
+    AddCounterFlag = Table.AddColumn(FixChain, "Is Brand Counter", each
+        Text.Contains(Text.Lower([Chain]), "reliance")
+        and Text.Lower(Text.Trim(Text.From([Store Type]))) = "brand counter", type logical),
+    MovedChain = Table.AddColumn(AddCounterFlag, "Chain New", each
+        if [Is Brand Counter] then "Reliance Brand Counter" else [Chain], type text),
+    DropChain = Table.RemoveColumns(MovedChain, {"Chain"}),
+    MoveCounter = Table.RenameColumns(DropChain, {{"Chain New", "Chain"}}),
+
     // brand spelling normalisation (keep in sync with Brand Master)
-    FixBrand = Table.ReplaceValue(Trimmed, "BBLUNT", "BBlunt", Replacer.ReplaceText, {"Brand"}),
+    FixBrand = Table.ReplaceValue(MoveCounter, "BBLUNT", "BBlunt", Replacer.ReplaceText, {"Brand"}),
 
     // constant audit column
     AddSource = Table.AddColumn(FixBrand, "Data Source Name", each "Chain Offtake Store Wise", type text),

@@ -18,6 +18,10 @@
         "# RENAME QUERY TO: fnFYLabel",
         "# NOTE: Blank Query > Advanced Editor > paste > rename. Add it BEFORE the Fact queries (they call it)."
       ],
+      "03_Dim_ChainAlias.pq": [
+        "# RENAME QUERY TO: Chain Alias",
+        "# NOTE: Blank Query > Advanced Editor > paste > rename. Add it BEFORE Fact Offtake Sales (it reads this table)."
+      ],
       "10_Fact_PrimarySales.pq": [
         "# RENAME QUERY TO: Fact Primary Sales"
       ],

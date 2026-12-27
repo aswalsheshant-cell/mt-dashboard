@@ -91,7 +91,7 @@ SUMX (
 )
 
 // ---------- Secondary / Offtake at the same grain ----------
-Secondary Offtake NSV = [Total Offtake NSV]
+Secondary Offtake NSV = [Total MT NSV]
 Secondary Offtake Qty = [Total Offtake Qty]
 
 // ---------- Article inclusion: offtake this month OR previous month ----------

@@ -21,7 +21,7 @@ Baseline FY Label = "25-26"
 TY Target = CALCULATE ( SUM ( Targets[Target NSV] ), Targets[FY Year] = [TY FY Label] )
 TY Target (Cr) = DIVIDE ( [TY Target], 10000000 )
 
-FY26 Actual Offtake = CALCULATE ( [Total Offtake NSV], 'Date Table'[FY Year] = [Baseline FY Label] )
+FY26 Actual Offtake = CALCULATE ( [Total MT NSV], 'Date Table'[FY Year] = [Baseline FY Label] )
 FY26 Actual Offtake (Cr) = DIVIDE ( [FY26 Actual Offtake], 10000000 )
 
 // ---------- Allocation key = dimension share of FY26 offtake ----------
@@ -87,8 +87,8 @@ Gap vs FY26 = [FY27 Forecast] - [FY26 Actual Offtake]
 Required Growth % = DIVIDE ( [FY27 Forecast] - [FY26 Actual Offtake], [FY26 Actual Offtake] )
 
 // ---------- Accuracy (once FY27 actuals start landing) ----------
-Has Actual = IF ( [Total Offtake NSV] > 0, TRUE (), FALSE () )
-Actual NSV = [Total Offtake NSV]
+Has Actual = IF ( [Total MT NSV] > 0, TRUE (), FALSE () )
+Actual NSV = [Total MT NSV]
 Forecast vs Actual = [Actual NSV] - [Final Forecast]
 Forecast vs Actual % = DIVIDE ( [Actual NSV] - [Final Forecast], [Final Forecast] )
 Forecast Accuracy % =

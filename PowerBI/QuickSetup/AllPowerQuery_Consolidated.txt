@@ -7,14 +7,14 @@ Power BI's Advanced Editor holds exactly ONE query per paste. For each
 section below: New Blank Query > Home > Advanced Editor > paste that
 section's M code > OK > rename the query to the name shown > Close & Apply
 when done with all of them. Having ONE file open (this one) instead of
-30 separate files is the time-saving here.
+31 separate files is the time-saving here.
 
 *** NOT INCLUDED -- these source files are deliberately left out of this setup:
     - 46_Dim_PromoCalendar.pq: Not usable in Desktop yet: loads File.Contents("PowerBI/RawDataFolders/Promo_Calendar/promo_mechanics_Sep_2026.csv") -- a relative path fixed to one month, not pRootFolder + the folder -- and its relationship notes name tables this model does not have (Dim_Brand, Dim_Calendar, Dim_Chain). Needs its own fix before it can be a setup step.
 
 
 ##############################################################################
-# STEP 01/30  --  SOURCE FILE: 00_Parameters.pq
+# STEP 01/31  --  SOURCE FILE: 00_Parameters.pq
 # RENAME QUERY TO: pRootFolder (Manage Parameters, NOT a Blank Query)
 # NOTE: Home > Transform data > Manage Parameters > New.
 ##############################################################################
@@ -43,7 +43,7 @@ when done with all of them. Having ONE file open (this one) instead of
 
 
 ##############################################################################
-# STEP 02/30  --  SOURCE FILE: 01_fnCombineFolder.pq
+# STEP 02/31  --  SOURCE FILE: 01_fnCombineFolder.pq
 # RENAME QUERY TO: fnCombineFolder
 # NOTE: Blank Query > Advanced Editor > paste > rename.
 ##############################################################################
@@ -127,7 +127,7 @@ in
 
 
 ##############################################################################
-# STEP 03/30  --  SOURCE FILE: 02_fnFYLabel.pq
+# STEP 03/31  --  SOURCE FILE: 02_fnFYLabel.pq
 # RENAME QUERY TO: fnFYLabel
 # NOTE: Blank Query > Advanced Editor > paste > rename. Add it BEFORE the Fact queries (they call it).
 ##############################################################################
@@ -161,7 +161,30 @@ in
 
 
 ##############################################################################
-# STEP 04/30  --  SOURCE FILE: 10_Fact_PrimarySales.pq
+# STEP 04/31  --  SOURCE FILE: 03_Dim_ChainAlias.pq
+# RENAME QUERY TO: Chain Alias
+# NOTE: Blank Query > Advanced Editor > paste > rename. Add it BEFORE Fact Offtake Sales (it reads this table).
+##############################################################################
+// =====================================================================
+// QUERY: Chain Alias   (Alias -> Chain Master name)
+// Raw offtake files spell chains many ways (Dmart, FSN, H&G, Sancus(Rmt) ...).
+// Fact Offtake Sales maps its [Chain] through this table so every row lands on
+// a name that exists in Chain Master. Edit via scripts/build_chain_alias_csv.py
+// (do not hand-edit the CSV). Alias is stored lower-case, trimmed.
+// =====================================================================
+let
+    Source = Csv.Document(File.Contents(pRootFolder & "\SeedData\Masters\ChainAlias.csv"),
+        [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    Typed = Table.TransformColumnTypes(Headers, {{"Alias", type text}, {"Chain", type text}}),
+    Deduped = Table.Distinct(Typed, {"Alias"})
+in
+    Deduped
+
+
+
+##############################################################################
+# STEP 05/31  --  SOURCE FILE: 10_Fact_PrimarySales.pq
 # RENAME QUERY TO: Fact Primary Sales
 ##############################################################################
 // =====================================================================
@@ -235,7 +258,7 @@ in
 
 
 ##############################################################################
-# STEP 05/30  --  SOURCE FILE: 11_Fact_OfftakeSales.pq
+# STEP 06/31  --  SOURCE FILE: 11_Fact_OfftakeSales.pq
 # RENAME QUERY TO: Fact Offtake Sales
 ##############################################################################
 // =====================================================================
@@ -253,7 +276,7 @@ in
 //   Month, Year, PPT Category
 //
 // Offtake is maintained MONTHLY (store x article). NSV = offtake net value
-// (rupees). This is the secondary/offtake validation base for the article
+// (LAKH in the source files -- see unit note in DataDictionary). This is the secondary/offtake validation base for the article
 // eligibility gate (DAX 09) — no allocation logic changed here.
 // =====================================================================
 let
@@ -326,8 +349,28 @@ let
         {"Brand", each Text.Trim(Text.From(_)), type text}
     }),
 
+    // ---- chain standardisation: raw spelling -> Chain Master name via [Chain Alias] ----
+    // (unknown spellings are kept as-is so they show up as unmapped, never dropped)
+    AliasTbl = #"Chain Alias",
+    AliasRec = Record.FromList(AliasTbl[Chain], AliasTbl[Alias]),
+    FixChain = Table.TransformColumns(Trimmed, {{"Chain", each
+        let k = Text.Lower(Text.Trim(Text.From(_)))
+        in  if k <> "" and Record.HasFields(AliasRec, k) then Record.Field(AliasRec, k) else _, type text}}),
+
+    // ---- Reliance staffed Brand Counter rows (offtake only) ----
+    // Source tags them chain "Reliance" + Store Type "Brand Counter". Flag them and move
+    // to chain "Reliance Brand Counter" so MT excludes them (no double count). Primary
+    // never reads this flag.
+    AddCounterFlag = Table.AddColumn(FixChain, "Is Brand Counter", each
+        Text.Contains(Text.Lower([Chain]), "reliance")
+        and Text.Lower(Text.Trim(Text.From([Store Type]))) = "brand counter", type logical),
+    MovedChain = Table.AddColumn(AddCounterFlag, "Chain New", each
+        if [Is Brand Counter] then "Reliance Brand Counter" else [Chain], type text),
+    DropChain = Table.RemoveColumns(MovedChain, {"Chain"}),
+    MoveCounter = Table.RenameColumns(DropChain, {{"Chain New", "Chain"}}),
+
     // brand spelling normalisation (keep in sync with Brand Master)
-    FixBrand = Table.ReplaceValue(Trimmed, "BBLUNT", "BBlunt", Replacer.ReplaceText, {"Brand"}),
+    FixBrand = Table.ReplaceValue(MoveCounter, "BBLUNT", "BBlunt", Replacer.ReplaceText, {"Brand"}),
 
     // constant audit column
     AddSource = Table.AddColumn(FixBrand, "Data Source Name", each "Chain Offtake Store Wise", type text),
@@ -366,7 +409,7 @@ in
 
 
 ##############################################################################
-# STEP 06/30  --  SOURCE FILE: 12_Fact_PnL.pq
+# STEP 07/31  --  SOURCE FILE: 12_Fact_PnL.pq
 # RENAME QUERY TO: Fact P&L
 ##############################################################################
 // =====================================================================
@@ -396,7 +439,7 @@ in
 
 
 ##############################################################################
-# STEP 07/30  --  SOURCE FILE: 13_Fact_Nielsen.pq
+# STEP 08/31  --  SOURCE FILE: 13_Fact_Nielsen.pq
 # RENAME QUERY TO: Fact Nielsen Market Share
 ##############################################################################
 // =====================================================================
@@ -439,7 +482,7 @@ in
 
 
 ##############################################################################
-# STEP 08/30  --  SOURCE FILE: 14_Fact_TDP.pq
+# STEP 09/31  --  SOURCE FILE: 14_Fact_TDP.pq
 # RENAME QUERY TO: Fact TDP
 ##############################################################################
 // =====================================================================
@@ -496,7 +539,7 @@ in
 
 
 ##############################################################################
-# STEP 09/30  --  SOURCE FILE: 15_Fact_PrimaryShipTo.pq
+# STEP 10/31  --  SOURCE FILE: 15_Fact_PrimaryShipTo.pq
 # RENAME QUERY TO: Fact Primary ShipTo
 ##############################################################################
 // =====================================================================
@@ -589,7 +632,7 @@ in
 
 
 ##############################################################################
-# STEP 10/30  --  SOURCE FILE: 16_Fact_PrimaryArticle.pq
+# STEP 11/31  --  SOURCE FILE: 16_Fact_PrimaryArticle.pq
 # RENAME QUERY TO: Fact Primary Article
 ##############################################################################
 // =====================================================================
@@ -763,7 +806,7 @@ in
 
 
 ##############################################################################
-# STEP 11/30  --  SOURCE FILE: 20_Dim_Masters.pq
+# STEP 12/31  --  SOURCE FILE: 20_Dim_Masters.pq
 # RENAME QUERY TO: Chain Master, Brand Master, Category Master, Article Master, Zone State Master, Store Master, Nielsen Competitor Master
 # NOTE: SEVEN separate queries -- one per '---------- X Master ----------' block in the file below. Each block is its own complete `let...in` query; uncomment/copy ONE block at a time.
 ##############################################################################
@@ -823,7 +866,7 @@ in Typed
 
 
 ##############################################################################
-# STEP 12/30  --  SOURCE FILE: 21_ShipToMaster.pq
+# STEP 13/31  --  SOURCE FILE: 21_ShipToMaster.pq
 # RENAME QUERY TO: Ship-To Master
 ##############################################################################
 // =====================================================================
@@ -847,7 +890,7 @@ in
 
 
 ##############################################################################
-# STEP 13/30  --  SOURCE FILE: 22_CustomerCodeZoneMaster.pq
+# STEP 14/31  --  SOURCE FILE: 22_CustomerCodeZoneMaster.pq
 # RENAME QUERY TO: Customer Code Zone Master
 ##############################################################################
 // =====================================================================
@@ -890,7 +933,7 @@ in
 
 
 ##############################################################################
-# STEP 14/30  --  SOURCE FILE: 24_ChannelMap.pq
+# STEP 15/31  --  SOURCE FILE: 24_ChannelMap.pq
 # RENAME QUERY TO: Channel Map Store, Channel Map Chain
 # NOTE: TWO separate queries -- one per block in the file below.
 ##############################################################################
@@ -927,7 +970,7 @@ in
 
 
 ##############################################################################
-# STEP 15/30  --  SOURCE FILE: 30_AssumptionTable.pq
+# STEP 16/31  --  SOURCE FILE: 30_AssumptionTable.pq
 # RENAME QUERY TO: Assumption Table
 ##############################################################################
 // =====================================================================
@@ -952,7 +995,7 @@ in
 
 
 ##############################################################################
-# STEP 16/30  --  SOURCE FILE: 31_Targets.pq
+# STEP 17/31  --  SOURCE FILE: 31_Targets.pq
 # RENAME QUERY TO: Targets
 ##############################################################################
 // =====================================================================
@@ -973,7 +1016,7 @@ in
 
 
 ##############################################################################
-# STEP 17/30  --  SOURCE FILE: 32_StoreSOMapping.pq
+# STEP 18/31  --  SOURCE FILE: 32_StoreSOMapping.pq
 # RENAME QUERY TO: Store-SO Mapping
 ##############################################################################
 // =====================================================================
@@ -997,7 +1040,7 @@ in
 
 
 ##############################################################################
-# STEP 18/30  --  SOURCE FILE: 33_ForecastOverride.pq
+# STEP 19/31  --  SOURCE FILE: 33_ForecastOverride.pq
 # RENAME QUERY TO: Forecast Override
 ##############################################################################
 // =====================================================================
@@ -1022,7 +1065,7 @@ in
 
 
 ##############################################################################
-# STEP 19/30  --  SOURCE FILE: 34_PrimaryAllocationMap.pq
+# STEP 20/31  --  SOURCE FILE: 34_PrimaryAllocationMap.pq
 # RENAME QUERY TO: Primary Allocation Map
 ##############################################################################
 // =====================================================================
@@ -1057,7 +1100,7 @@ in
 
 
 ##############################################################################
-# STEP 20/30  --  SOURCE FILE: 35_PrimaryAllocationOverride.pq
+# STEP 21/31  --  SOURCE FILE: 35_PrimaryAllocationOverride.pq
 # RENAME QUERY TO: Primary Allocation Override
 ##############################################################################
 // =====================================================================
@@ -1080,7 +1123,7 @@ in
 
 
 ##############################################################################
-# STEP 21/30  --  SOURCE FILE: 36_SalesTeamMapping.pq
+# STEP 22/31  --  SOURCE FILE: 36_SalesTeamMapping.pq
 # RENAME QUERY TO: Sales Team Mapping
 ##############################################################################
 // =====================================================================
@@ -1114,7 +1157,7 @@ in
 
 
 ##############################################################################
-# STEP 22/30  --  SOURCE FILE: 37_GST_Rate_QC_Table.pq
+# STEP 23/31  --  SOURCE FILE: 37_GST_Rate_QC_Table.pq
 # RENAME QUERY TO: GST Rate QC Table
 ##############################################################################
 // =====================================================================
@@ -1164,7 +1207,7 @@ in
 
 
 ##############################################################################
-# STEP 23/30  --  SOURCE FILE: 38_GST_Config.pq
+# STEP 24/31  --  SOURCE FILE: 38_GST_Config.pq
 # RENAME QUERY TO: GST Config
 ##############################################################################
 // =====================================================================
@@ -1196,7 +1239,7 @@ in
 
 
 ##############################################################################
-# STEP 24/30  --  SOURCE FILE: 39_PL_Expense_Input.pq
+# STEP 25/31  --  SOURCE FILE: 39_PL_Expense_Input.pq
 # RENAME QUERY TO: PL Expense Input
 ##############################################################################
 // =====================================================================
@@ -1301,7 +1344,7 @@ in
 
 
 ##############################################################################
-# STEP 25/30  --  SOURCE FILE: 40_CustCode_Chain_Map.pq
+# STEP 26/31  --  SOURCE FILE: 40_CustCode_Chain_Map.pq
 # RENAME QUERY TO: CustCode Chain Map
 # NOTE: Add AFTER Fact Primary Article (query 16) -- depends on it.
 ##############################################################################
@@ -1333,7 +1376,7 @@ in
 
 
 ##############################################################################
-# STEP 26/30  --  SOURCE FILE: 41_DistContWeights.pq
+# STEP 27/31  --  SOURCE FILE: 41_DistContWeights.pq
 # RENAME QUERY TO: Dist Cont Weights
 ##############################################################################
 // =====================================================================
@@ -1551,7 +1594,7 @@ in
 
 
 ##############################################################################
-# STEP 27/30  --  SOURCE FILE: 42_PackSizeBuckets.pq
+# STEP 28/31  --  SOURCE FILE: 42_PackSizeBuckets.pq
 # RENAME QUERY TO: Pack Size Buckets
 # NOTE: Reads Fact Offtake Sales and Fact Primary Article -- add after both.
 ##############################################################################
@@ -1640,7 +1683,7 @@ in
 
 
 ##############################################################################
-# STEP 28/30  --  SOURCE FILE: 43_SecondarySalesEfficiency.pq
+# STEP 29/31  --  SOURCE FILE: 43_SecondarySalesEfficiency.pq
 # RENAME QUERY TO: Secondary Sales Efficiency
 # NOTE: Reads Fact Offtake Sales and Fact Primary Article -- add after both.
 ##############################################################################
@@ -1774,7 +1817,7 @@ in
 
 
 ##############################################################################
-# STEP 29/30  --  SOURCE FILE: 44_Fact_SecondarySales.pq
+# STEP 30/31  --  SOURCE FILE: 44_Fact_SecondarySales.pq
 # RENAME QUERY TO: Fact Secondary Sales
 ##############################################################################
 // =====================================================================
@@ -1879,7 +1922,7 @@ in
 
 
 ##############################################################################
-# STEP 30/30  --  SOURCE FILE: 45_Fact_ClaimMaster.pq
+# STEP 31/31  --  SOURCE FILE: 45_Fact_ClaimMaster.pq
 # RENAME QUERY TO: Fact Claim Master
 ##############################################################################
 // =====================================================================
