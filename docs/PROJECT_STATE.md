@@ -58,15 +58,14 @@ produces no payout while mandatory decisions are open.
 
 ## Last Validated Commit
 
-Main snapshot checked 2026-10-03: `84864ce4076164aee5cbc79493bb7f086743eb90`
-(#290 documentation merge). This identifies the repository state, not a live
-Power BI Desktop validation; B5 remains blocked pending retained evidence.
+Main snapshot checked 2026-10-09: `6ebbf93` (PR #303 merge — B2 resolved).
+B5 remains blocked pending retained evidence.
 
-`acd6e6b` — PR #266 merged 2026-09-30 (serializer test stub), after #265 `5ecb582`
-(project-state reconciliation; header and Primary trend labels follow the data).
-2026-09-29: #264 `5bedeeb` (Executive Cockpit portfolio-mix fix); #263 `f91116f` (B5 exit condition), #247 `eba446a`, #262
-`16eaa6e`; 2026-09-27: #261, #260, #259, #229 `3aa6895`. Each merged on the
-owner's direct approval with every required check green on its head.
+2026-10-09: #303 `6ebbf93` (B2: 109 owner-approved chain mappings applied);
+2026-10-08: #302 `f3ef0c2` (B1/CB-01 Decision 3: FY26 restated to MT basis).
+Earlier: #300 `bf64ffd` (Nielsen cuts, store cuts, TDP view, Power BI kit);
+#292 `f5237cd`, #293 `b856912`, #278 `f327e22`, #277 `32f4ef6`,
+#280 `6e0ae98`, #282 `fb62b0a`.
 Previous certification: `154b370`, 2026-09-26 (see "Final certification —
 2026-09-26" below; its "Open PRs" list is history, not current state).
 Current open PRs, issues and blocker states are machine-readable in
@@ -79,23 +78,28 @@ this file or the blocker pack contradicts it.
 
 ## Next Approved Task
 
-**Feature freeze from `f960e1f` (2026-09-27).** Only work that clears a blocker in
-`docs/COMPLETION_BLOCKER_PACK.md` (B1 CB-01, B2 #120/#119, B3 CM2 expense scope — #229 merged, distributor claims in #267, B4 AssumptionTable,
-B5 Power BI Desktop checks, B6 incentive decisions) or fixes a newly reproduced
-defect is merged. Closed as outside the certified scope (branches kept): #129, #130,
-#135, #136 (superseded by #243, #238, #240, #237) and #134, #165, #168, #169, #170.
-Open PRs held on blockers: #119 (frozen evidence, gated on #120) and #267 (HOLD: Finance; distributor-claim seed on current `main`). #252 was closed 2026-09-30 as superseded by #267 (not merged; branch kept). Open issues: #120, #194.
+**Blockers resolved: B1, B2.** Feature freeze lifted by owner on 2026-10-08.
 
-**B5 — `BLOCKED_PENDING_DESKTOP_EVIDENCE` (exit condition changed 2026-09-29, owner decision).**
-History: on 2026-09-27 the MT Channel Analyst Lead reported CM2 Case 1 and the FY parser
-as PASS on `main` `6b49e3a`; no evidence was attached. #229 (`3aa6895`) then loaded 64
-real expense rows, so Case 1 ("no expense rows") no longer applies to the current model;
-it stays recorded as `PASS_REPORTED_EVIDENCE_NOT_RETAINED` and is not counted.
-Current exit condition: FY parser `Failures` = 0 rows plus CM2 Cases 2–9 on the current
-model (Case 5 `Leak` = 0, Case 7 `BrandLeak` = `CategoryLeak` = 0, Case 8 `Violations` = 0, Case 9 comparability: no-FY and FY26 CM2 BLANK, FY27 CM2 = NSV − expense; added with #287),
-plus the L3M/L6M rolling-average check (`Mismatches` = 0; added 2026-10-01, #273), recorded in `docs/evidence/B5_powerbi_runtime_<date>.md` from the template, run per
-`docs/evidence/B5_RUN_SHEET.md`. Needs one Power BI Desktop session on Windows.
-Open: B1, B2, B3 (MT Direct DN claims live since #229, partial Jul/Aug; distributor claims (#267) and the rest of CM2 scope wait on Finance), B4, B5, B6.
+- **B1 RESOLVED** (2026-10-09): PR #302 restated FY26 Primary on MT basis (Rs 30,684.99 L).
+  `mt_channel_reconciliation.py` exits 0; CI step is blocking (no `continue-on-error`).
+  All three CB-01 decisions applied (MT-only views, Nykaa under eB2B, FY26 restatement).
+- **B2 RESOLVED** (2026-10-09): PR #303 applied 109 owner-approved chain mappings
+  (Rs 7,271.61 L, 77% of register). 157 pending lines fall back to governed hierarchy.
+  Issue #120 closed. PR #119 stays frozen evidence at `51487b6`.
+
+**Open blockers — all waiting on business inputs:**
+
+- **B3** — CM2 expense scope. MT Direct DN claims live (#229). Distributor claims
+  (#267) on HOLD pending Finance (full Jul/Aug DN register, FY27 CM2 scope).
+- **B4** — Power BI P&L assumptions. Finance must supply approved AssumptionTable
+  rows for Jun/Jul/Aug'26 and confirm Apr/May'26.
+- **B5** — `BLOCKED_PENDING_DESKTOP_EVIDENCE`. Needs one Power BI Desktop session
+  on Windows: FY parser + CM2 Cases 2–9 + L3M/L6M rolling averages per
+  `docs/evidence/B5_RUN_SHEET.md`.
+- **B6** — Incentive V1 business decisions. Decisions (a)–(e) + target basis,
+  C1–C6, caps, proration from MT Leadership, Finance, MT Ops, HR.
+
+Open PRs held on blockers: none. The two that were on hold were closed as superseded on 2026-10-11, their method and builders now on main with branches kept as evidence. B3 distributor claims still wait on Finance. Open issues: none.
 
 **Business input closure — the work is now waiting on people, not on data.**
 `incentive_working/target_scope_decision_pack.md` is the pack to send. Open items,
@@ -112,6 +116,19 @@ Do NOT calculate any incentive payout. Do NOT start NPD, OSA/OOS,
 profitability or persona reporting — all gated.
 Do NOT start the Power BI incentive dashboard.
 One bounded component per run: implement, validate, commit, stop.
+
+## Power BI full report: in progress (updated 2026-10-11, branch claude/gallant-shannon-wou27y)
+
+Static work is done and pushed. Nothing here is Desktop-verified, so B5 stays `BLOCKED_PENDING_DESKTOP_EVIDENCE`.
+
+- Model: `PowerBI/model.bim` (54 tables, 49 relationships, 490 measures, 6 calculated columns, parameters `pRootFolder` and `pPrimaryChannel`). Rebuilt by `scripts/build_model_bim.py`.
+- Owner decisions applied 2026-10-10: Primary loads MT channel by default (`pPrimaryChannel`, `ALL` for every channel); FSN is eB2B (Chain Master row `Nykaa (FSN)`).
+- Page contract: 11 tabs and 11 subviews map to 20 pages (`PowerBI/full_report_pages.json`, `PowerBI/docs/FullReportParity.md`). Status: 11 PARTIAL, 5 NO_SOURCE, 3 NO_MODEL_SOURCE, 1 DOCUMENTATION, 0 MODEL_ERROR. The 5 NO_SOURCE pages wait only on a TDP monthly file in `RawDataFolders/TDP_Monthly/`.
+- 2026-10-11 changes: TRENDS maps to "Reliance Trends" in Power BI and in the HTML dashboard (`data.js` rebuilt from the tracked offtake CSVs; chain names such as DMart vs D-Mart still differ); four offtake chain aliases added; an in-house TDP article focus list (top 95% per chain and brand, new since Jan-26, new to a chain) is on the HTML TDP tab and Power BI page 10 (`scripts/build_tdp_focus_articles.py`, not Nielsen TDP); QuickSetup now includes Promo (query 46, DAX 15).
+- B5 routes: Desktop runner first (`docs/evidence/B5_DESKTOP_QUICKSTART.md`); Power BI Service via ExecuteQueries accepted by the owner as an alternative (`scripts/b5_execute_queries.py`, untested on a real workspace); Pro-only research in `docs/evidence/B5_ALTERNATIVES.md`.
+- 2026-10-17 (PR #338): query 41 gained layer P1b, which reads the owner-approved `SeedData/DIST/DistPrimaryContWeightsArticle.csv` for months after the ShipTo CSV ends (insert-only), so the Sep'26 split (Unmapped 104.81 L to about 0) reaches Power BI like the HTML. New query 66 + DAX 26 bring the Q3 FY27 chain targets (Primary basis) onto page 3. Static checks only; B5 is unchanged.
+- Open decisions and defects: `docs/evidence/powerbi_full_ledger.md` (D8 and D11 resolved 2026-10-11; D12, the promo period does not overlap the sell-out months, is the one decision still open).
+- Next, on the Windows machine: follow `docs/evidence/POWERBI_DESKTOP_RUNBOOK.md` (compare the 20 local deletions, deploy `model.bim`, refresh, run the validation queries, run B5, publish a private draft).
 
 ## Completed Capabilities
 
@@ -458,6 +475,10 @@ Still-dead dashboard code, left for a separate decision: `buildPrimary`,
    ₹328.68 Cr against the ₹441.33 Cr business target (74.5%), and carries 16 chain/brand
    spelling variants. Needs a coverage explanation and normalisation before payout use
 4. Target basis confirmation — Primary or Offtake (89.0% vs 109.8% achievement)
+   **2026-10-17:** owner confirmed **Primary** basis for the Q3 FY27 (Oct–Dec) RKAM plan. Chain totals
+   (new 12,499.4 L, earlier 10,565.2 L) are live as `targets_q3` on the Executive Cockpit. This does NOT set
+   `analytics_config` `target.basis_confirmed_by`, so the incentive gate is unchanged. RKAM/NKAM-level
+   targets stay in the restricted workbook until employee IDs are mapped.
 5. Jul-26 DMS extract — completes the Apr–Jul incentive window
 6. Business-rule confirmations C1–C6, payout caps, nested lower-is-better slab rule
 7. Power BI P&L (`PowerBI/SeedData/Masters/AssumptionTable.csv`) — approved
@@ -541,3 +562,30 @@ On resume: the SessionStart hook prints repo state, resources, asset presence
 and this file's next task. Verify restricted inputs are present before any
 incentive work — never reconstruct them from memory.
 
+
+## Repo clean-up 2026-10-04
+Removed 14 superseded draft decks from the repo root (about 18 MB): the May26 leadership deck, `MT_Jul26_Honasa_Final` and `Finalv13` to `Finalv19`, `Updated_v18`, `Honasa_Enriched`, `MT_July26_offtake_analysis_V22`, `MT_Jul26_CommandCenter` and `MT_Jul26_Enriched_Command_Centre`.
+Kept the latest of each family (`Finalv20`, `offtake_analysis_V23`, `July_MT_Command_Centre_REWORKED`) and the one-pager files used by `generate_ppt.yml`. The old files stay in Git history (restore with `git checkout <commit> -- <file>`). Note: GitHub's repo size does not shrink until history is rewritten, which needs explicit approval.
+
+## Branch `claude/nielsen-ms-both-categories` (PR #300) — status 2026-10-08
+The freeze was lifted on 2026-10-08 (#301). PR #300 includes the #281 commit and is merged once its required checks are green; after that the items below are on `main` and the live site.
+- **Done and tested (794 passed, 27 skipped; 44-state sweep 0 failing):** Nielsen Cuts and Chain Share tabs; Aug-26 offtake refresh (FY27 18,971.69 L; FY25/FY26 unchanged, FY26 31,119.87 L); FY26 store-level offtake cleaned and linked (`scripts/clean_offtake_fy26_store_article.py`); store master, zone rules and visit-city workbook; **State, Pack & Store Type** sub-view (LFL / NFL New / NFL Restarted / Lost, zone / brand / sub-category sales, store movers with 3+ months rule); **TDP & Distribution** sub-view (real TDP file not supplied: shows the file needed plus an in-house distribution view labelled "not TDP"); Power BI queries 53-61, DAX 16-20, 15 design previews (`docs/images`, plan in `docs/POWERBI_DYNAMIC_DASHBOARD_BUILD.md`).
+- **Not done, owner or environment dependent:** B1 decision 3 sign-off; B2 266-line register; B3 Finance scope; B4 AssumptionTable; **B5 Power BI Desktop session** (also needed to build the 15 pages and run the new DAX); B6 incentive decisions; TDP file from Nielsen (`tdp_monthly`, MISSING); Reliance Retail store-level last year; `github-advanced-security` red (Copilot quota, issue #194).
+- **Merged:** #301 (freeze lift), then #300 (includes #281). Run `scripts/build_store_cuts.py`, `build_tdp.py`, `build_tdp_inhouse.py` monthly after the offtake refresh.
+
+## Owner approval record — 2026-10-08
+The repo owner (GitHub `aswalsheshant-cell`, role: repo owner and MT Channel Analyst Lead) confirmed in the working session on 2026-10-08 that this is a personal project and that **no hierarchy sign-off (MT Leadership, Finance, HR) is required**; all pending approval gates are approved by the owner. Recorded as the approval reference for:
+- **CB-01 Decision 3** (restate FY26 on the MT basis, 30,684.99 L): approved by the owner. Applied in its own PR from `main` (not on the Nielsen branch).
+- **Feature freeze (from `f960e1f`)**: lifted by the owner; PRs #281 and #300 may merge.
+- **Limits of this approval:** an approval does not supply data or decisions that do not exist. These still need real content and are NOT filled in by the agent: B2 (the 266 mapping decisions), B3 (Finance DN register and cost scope), B4 (AssumptionTable values per month), B6 (incentive targets, caps, proration), B5 (a Power BI Desktop run) and the TDP file. Each stays open until the owner supplies the content (or states the value to use), then it is recorded here with this date.
+
+## Feature freeze lifted — 2026-10-08
+The repo owner (GitHub `aswalsheshant-cell`, repo owner and MT Channel Analyst Lead) lifted the feature freeze on 2026-10-08. This is a personal project and no hierarchy sign-off is required; the owner's confirmation in the working session is the approval reference. `config/project_state.yml` now has `feature_freeze.active: false`, so `scripts/check_pr_scope.py` passes every PR (the declaration is optional). The open blockers B1 to B6 stay open until their content exists (see `docs/COMPLETION_BLOCKER_PACK.md`); lifting the freeze does not close them.
+
+## CB-01 Decision 3 applied — FY26 Primary restated on the MT basis (2026-10-08)
+Approved by the repo owner (see "Owner approval record"). `scripts/restate_fy26_mt.py` patches ONLY the `primary` block of `dashboard/data.js` from the tracked article-level FY'25-26 files:
+- `primary.nsv_fy26` 32,900.36 L (all channels) -> **30,684.99 L (MT)**, tied to `detail_meta.channel_totals.FY26.MT`. The all-channel numbers are kept in `primary.fy26_all_channel`; the removed non-MT (2,215.37 L: EB2B 1,965.20 + SIS 250.17) is in `primary.non_mt_fy26`; `by_channel` is unchanged.
+- `monthly_fy26`, `by_zone`, `by_brand` restated; the 8 wholly non-MT chains (Nykaa (FSN), Shoppers Stop, Azorte, Eremedium, Lifestyle, Ascent Wellness, Broadway, Today's Basket) left `by_chain` (45 -> 37). Every dimension ties to 30,684.99 (+/- 0.1 L).
+- Not restated: `mrp_fy26` (labelled all-channel; no exact MT split); CM2 (B3 owns it); `dashboard/enriched_metrics.json` (a stale August sidecar, regenerate separately). MT zones come from the article-level rows via the confirmed customer-code zone mapping (Chhattisgarh and Vidarbha in Central, one UP customer in North): West 7,876.25, Central 1,877.87, North 6,043.97. The all-channel workbook zones stay in `primary.fy26_all_channel`.
+- Pins updated: `config/baselines.json` (`primary_nsv_fy26` = 30,684.99; new `primary_nsv_fy26_all_channel` = 32,900.36), `tests/validate_data_integrity.py` (37 chains, 30,684.99), `answer_governance/test_governance.py`, `scripts/refresh_dashboard.sh`, golden question BQ-06, CLAUDE.md. FY25 and FY27 blocks, Offtake and every other block are unchanged. Regression test: `tests/test_fy26_mt_restatement.py`.
+- Still open for B1: make the `mt_channel_reconciliation.py` CI step blocking (separate PR).

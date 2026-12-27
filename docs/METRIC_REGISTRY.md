@@ -24,6 +24,7 @@ If it's genuinely new, add a row here in the same commit that adds the visual.
 | `SECONDARY_NSV_FY25` | What did distributors bill to retailers, Apr'24-Mar'25 (the only real FY25 series)? | SUM(NSV) from the FY25 distributor secondary extract | Month x Chain x Brand | `load_fy25_secondary()` -> `offtake.secondary_*` / `offtake.by_chain[].secondary_fy25` | THE ONE FY RULE | FY25 only — **never compared to FY26/27 Primary or Offtake as if the same measure** | Performance & Comparison > FY25 Distributor Secondary section, Unified Sales Trend (dashed) | AVAILABLE, explicitly disclosed as a different measure |
 | `PRIMARY_OFFTAKE_GAP` | Where does Primary diverge from Offtake, and is that comparison even valid? | `Primary NSV - Offtake NSV`, computed only where both series exist for the same period/chain; matched/primary-only/offtake-only chains kept separate, never blended into one ratio | Month; Chain (matched universe only) | `primary_offtake_gap_block()` | Per-FY, gated on `by_channel` scope match (FY26 clean; FY27 flagged NOT_FULLY_COMPARABLE, EB2B/SIS ~5.2%) | FY26 (clean); FY27 YTD (flagged) | Performance & Comparison > Primary-Offtake Gap | LOCKED, comparability status is part of the output, not assumed |
 | `CM2` | What's the trade-adjusted contribution margin? | `NSV - SUM(approved P&L expense rows)`; template/example rows explicitly filtered out (see FM-01) | Month x Chain x Brand x Category x Expense Head | `cm2_block()`, reading `PowerBI/SeedData/Masters/PL_Expense_Input.csv` | THE ONE FY RULE | Whatever period has real (non-template) expense rows loaded — currently NONE, so `cm2.has_expense_data = false` and CM2 = NSV | P&L tab | Methodology `VALIDATED` (mechanism correct); Data `NOT LOADED` (only template rows exist) — **do not read the current CM2% as real margin** |
+| `CM2_CHAIN_CLAIMS` | `distributor_claim_q1_fy27` (monthly allocated file only) | `39_PL_Expense_Input.pq` appends the file; `13_CM2_Measures.dax` unchanged (reads the same table) | Unexecuted | SAME (HTML `apply_claims_to_cm2()` and Power BI both add the claim to the chain's Resolved Chain expense) | Provisional: Finance approval reference and 7 alias decisions pending; chains with no NSV (Spar) stay unapplied and listed; the quarterly seed is a control total and is never added on top |
 | `CM2_PROVISIONAL_COGS_LOGISTICS` (BL-16) | What would CM2 be with a COGS/logistics rate-card layer applied? | `NSV - (COGS% x GMV/MRP) - (Logistics% x NSV)`, rate card real (business-supplied screenshot, 2026-07-24) but self-certified "approved" stamp rejected on evidence | Month (rate-card grain only — no chain/brand split exists for the rate itself) | `PowerBI/Reference/CM2_Provisional/config/cm2_formula.csv` + `recovered_governance_20260724/` (D1-D11 decision register) | N/A (FY27 rate card only) | Not comparable to `CM2` above — different, wider expense scope | Not wired into any dashboard block (staged only, per its own commit) | `CLOSED_PROVISIONAL` technical / `PENDING_APPROVAL` Finance (BL-16) |
 | `TOT_PCT` | What % of MRP is passed on as on-invoice trade margin? | `SUM(Pass-on Value) / SUM(MRP)`, source priority: `Avg Tot` column -> computed from `Inv. Tax Amount(LOC)` -> GST rate-table fallback (last resort) | Month x Chain x Article | `tot_block()` | THE ONE FY RULE | FY26-FY27 article-level detail | P&L tab > Chain-wise TOT% | LOCKED (source-priority order is the governed rule, not the fallback) |
 | `PVM_BUCKETS` (Price-Volume-Mix) | How much of a NSV delta is price vs. volume vs. mix? | Standard PVM decomposition at article grain, bucketed so Price+Volume+Mix reconciles exactly to the total delta (0.00 variance tested) | Article, rolled to Chain/Category | `pvm_block()` | Same-period basis (`same_period_block()`) | Wherever a like-for-like same-period window exists | Performance & Comparison / drill-through | LOCKED, reconciliation-tested |
@@ -86,6 +87,7 @@ Python never computes, usually because the source itself doesn't exist), `SOURCE
 |---|---|---|---|---|---|
 | `PRIMARY_NSV` | `primary_article_monthly`, `primary_aug26_adhoc` | `01_CoreMeasures.dax` (`Total Primary NSV`) | Unexecuted (no `.pbix`) | PARTIAL | Depends on `chain_allocation_tool` mapping completeness (see `MAPPING_COMPLETENESS_PCT`) |
 | `OFFTAKE_NSV` | `offtake_preagg_fy25_fy26`, `offtake_article_fy27_patch` | `01_CoreMeasures.dax` (`Total Offtake NSV`) | Unexecuted | PARTIAL | RBC (Reliance Brand Counter) isolation correctness — BL-07 |
+| `NSV_FYTD` | Same as `OFFTAKE_NSV` (the `[NSV]` base measure) | `01_CoreMeasures.dax` (`FYTD NSV`, `FYTD NSV LY`, `FYTD Growth %`; `TOTALYTD` with year end `"3/31"`, LY via `SAMEPERIODLASTYEAR`) | Unexecuted | POWER_BI_ONLY (the web dashboard shows FY totals and same-period comparisons from `detail_meta.same_period`, not a running FYTD) | FYTD LY is blank, not 0, where the previous FY has no source data (e.g. FY25 Primary) |
 | `SECONDARY_NSV_FY25` | `fy25_secondary_chain_brand_detail` | `14_SecondarySales_Measures.dax` | Unexecuted | PARTIAL | FY25-only; must never be diffed against FY26/27 Primary/Offtake as if comparable |
 | `PRIMARY_OFFTAKE_GAP` | (derived from the two datasets above, no separate registry entry) | Not present as a named DAX measure (Page 2's "Primary vs Offtake Gap" visual references `[Primary vs Offtake Gap]` in `01_CoreMeasures.dax`, but that DAX subtracts the *raw* Primary/Offtake totals — it does not implement the matched/comparable-universe restriction the Python `primary_offtake_gap_block()` applies) | Unexecuted | **DIFFERENT** — documented, not silently resolved: Python restricts the comparison to a matched chain/period universe and flags FY27 `NOT_FULLY_COMPARABLE`; the DAX measure does not | Comparability-scope logic (Python-only; not ported) |
 | `CM2` | `cm2_pl_expense_input` (currently template rows only) | `13_CM2_Measures.dax` | Unexecuted | PARTIAL (mechanism); both sides currently return CM2≈NSV since no real expense rows are loaded | `Total Expense Amount Loaded = 0` — see existing "No-expense-data note" in `PageLayouts.md` |
@@ -165,6 +167,24 @@ changed here — this section changes no calculation.
 **Power BI:** `15_Promo_Measures.dax` still defines spend/uplift/ROI measures
 (classified POWER_BI_ONLY above). They have no real input and must stay
 unused until the inputs in this table exist.
+
+## PO fill rate (2026-10-01) — computed in a seed summary, not on the dashboard yet
+
+Source: `po_billing_fill_rate` in `config/data_source_registry.yml`; builder
+`scripts/build_po_fill_rate_summary.py`; outputs in `PowerBI/SeedData/Forecast/`;
+tests `tests/test_po_fill_rate_summary.py`. Business month = SO Date month
+(THE ONE FY RULE). Not in `data.js` or `index.html` yet (feature freeze).
+
+| Measure_ID | Formula | Grain | Missing-value behaviour | Status |
+|---|---|---|---|---|
+| `PO_FILL_RATE_QTY` | `SUM(Billed_Qty) / SUM(PO_Qty) x 100`, billable lines only (ZFOC excluded) | Month x Channel x Customer group x Zone x Chain x Brand x Category | Blank when PO_Qty = 0, never 0 | COMPUTED (Apr'25-Aug'26) |
+| `PO_FILL_RATE_VALUE` | `SUM(Billed_Value_L) / SUM(PO_Value_L) x 100` | as above | as above | COMPUTED |
+| `PO_LINE_FILL_PCT` | `SUM(Lines_Fully_Billed) / SUM(SO_Lines) x 100` | as above | as above | COMPUTED (inputs committed; not yet shown) |
+| `PO_VS_TARGET_PCT` | `PO value / FY27 monthly target x 100`, all channels and MT-only shown separately | Month, total business only | Blank for months with no target | COMPUTED (Apr-Aug'26) |
+| `OTIF` | needs requested-delivery date + delivered date + delivered qty | — | Not shown | NOT AVAILABLE — this extract has neither date |
+
+`PO_VS_TARGET_PCT` compares ordered value with the target; it is not forecast
+accuracy at SKU or chain grain. That needs a demand forecast file at that grain.
 
 ## Cross-references
 
