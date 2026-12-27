@@ -207,12 +207,14 @@ def sep26_split_and_q3_targets():
     import csv
     patch = ROOT / "PowerBI" / "SeedData" / "DIST" / "DistPrimaryContWeightsArticle.csv"
     keys = {}
-    for r in csv.DictReader(open(patch, encoding="utf-8")):
-        if r["Month"].startswith("2026-09") and r["Approval_Status"] == "Approved":
-            k = (r["Ship_To_Name"], r["Brand"])
-            keys[k] = keys.get(k, 0.0) + float(r["Cont_Pct"])
+    with open(patch, encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            if r["Month"].startswith("2026-09") and r["Approval_Status"] == "Approved":
+                k = (r["Ship_To_Name"], r["Brand"])
+                keys[k] = keys.get(k, 0.0) + float(r["Cont_Pct"])
     tgt = ROOT / "PowerBI" / "SeedData" / "Masters" / "Q3_FY27_Chain_Target_Primary.csv"
-    rows = list(csv.DictReader(open(tgt, encoding="utf-8")))
+    with open(tgt, encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
     return {
         "sep26_split_patch": {
             "file": "SeedData/DIST/DistPrimaryContWeightsArticle.csv",

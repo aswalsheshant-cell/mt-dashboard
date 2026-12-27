@@ -28,10 +28,13 @@ MODEL = PBI / "model.bim"
 OUT = PBI / "full_report_sources.json"
 
 def latest_loaded_month():
-    """Latest 'YYYY-MM' that has a monthly Primary Article or Offtake file in the
-    watch folders (file names end _<Mon>_<YY>.csv). The default window follows the
-    data, so it no longer goes stale when a month lands."""
-    import re
+    """Latest 'YYYY-MM' the report window should reach. The default window follows the
+    data, so it no longer goes stale when a month lands.
+
+    Two sources, the later one wins: (1) monthly Primary Article / Offtake files in the
+    watch folders (names end _<Mon>_<YY>.csv); (2) the months in the tracked
+    PowerBI/reconciliation_expected.json. The raw CSVs are restricted and not in Git, so
+    a clean checkout (CI) only sees source 2; a machine holding the files sees both."""
     best = None
     for folder, pat in (("Primary_Article_Monthly", "primary_article_*.csv"),
                         ("Offtake_Monthly", "offtake_store_article_*.csv")):
@@ -40,6 +43,15 @@ def latest_loaded_month():
             if m and m.group(1).lower() in MONTHS:
                 ym = f"{2000 + int(m.group(2))}-{MONTHS[m.group(1).lower()]:02d}"
                 best = max(best, ym) if best else ym
+    recon = PBI / "reconciliation_expected.json"
+    if recon.exists():
+        with open(recon, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        for fam in ("offtake", "primary_article"):
+            monthly = ((doc.get(fam) or {}).get("gross") or {}).get("monthly_lakh") or {}
+            for ym in monthly:
+                if re.fullmatch(r"\d{4}-\d{2}", ym):
+                    best = max(best, ym) if best else ym
     return best or "2026-08"
 
 

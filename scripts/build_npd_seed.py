@@ -11,7 +11,7 @@ NOT copied here, so Power BI never shows an NPD NSV it cannot reproduce.
 Usage:  python scripts/build_npd_seed.py [--check]
 """
 from __future__ import annotations
-import argparse, csv, json, sys
+import argparse, csv, io, json, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,8 +49,6 @@ def main():
     ap.add_argument("--check", action="store_true", help="exit 1 if the seed differs from data.js")
     a = ap.parse_args()
     rows = seed_rows(load_npd())
-    text = []
-    import io
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n"); w.writerow(HEADER); w.writerows(rows)
     if a.check:

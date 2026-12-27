@@ -9,6 +9,16 @@ ROOT = Path(__file__).resolve().parent.parent
 PBI = ROOT / "PowerBI"
 
 
+def _json(path):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _csv_header(path):
+    with open(path, encoding="utf-8", newline="") as fh:
+        return next(csv.reader(fh))
+
+
 def test_query41_has_insert_only_approved_post_csv_patch_layer():
     m = (PBI / "PowerQuery" / "41_DistContWeights.pq").read_text(encoding="utf-8")
     assert "DistPrimaryContWeightsArticle.csv" in m
@@ -19,7 +29,7 @@ def test_query41_has_insert_only_approved_post_csv_patch_layer():
 
 
 def test_patch_seed_columns_match_what_query41_reads():
-    head = next(csv.reader(open(PBI / "SeedData" / "DIST" / "DistPrimaryContWeightsArticle.csv", encoding="utf-8")))
+    head = _csv_header(PBI / "SeedData" / "DIST" / "DistPrimaryContWeightsArticle.csv")
     for c in ("Ship_To_Name", "Chain_Name", "Brand", "Month", "Cont_Pct", "Approval_Status"):
         assert c in head
 
@@ -31,7 +41,7 @@ def test_q3_target_measures_use_divide_and_text_fallback():
 
 
 def test_model_has_q3_table_and_measures():
-    m = json.load(open(PBI / "model.bim", encoding="utf-8"))["model"]
+    m = _json(PBI / "model.bim")["model"]
     assert any(t["name"] == "Q3 Chain Target" for t in m["tables"])
     names = {me["name"] for t in m["tables"] for me in t.get("measures", [])}
     assert {"Q3 New Target Rs L", "Q3 Old Target Rs L", "Q3 Plan Uplift %",
@@ -39,14 +49,14 @@ def test_model_has_q3_table_and_measures():
 
 
 def test_reconciliation_expected_carries_split_and_q3_totals():
-    d = json.load(open(PBI / "reconciliation_expected.json", encoding="utf-8"))
+    d = _json(PBI / "reconciliation_expected.json")
     assert d["sep26_split_patch"]["keys"] == 19
     assert d["sep26_split_patch"]["keys_not_summing_to_100"] == []
     assert abs(d["q3_chain_target"]["new_total_lakh"] - 12499.43) < 0.05
 
 
 def test_primary_target_scorecard_and_npd_measures_in_model():
-    m = json.load(open(PBI / "model.bim", encoding="utf-8"))["model"]
+    m = _json(PBI / "model.bim")["model"]
     names = {me["name"] for t in m["tables"] for me in t.get("measures", [])}
     assert {"Primary Achievement %", "Primary Required Run Rate", "Primary Run Rate Status",
             "Scorecard Growth RAG", "Unmapped Chain Status", "NPD Launches",
@@ -65,7 +75,7 @@ def test_npd_seed_matches_data_js_and_has_no_restricted_columns():
     import importlib, sys
     sys.path.insert(0, str(ROOT / "scripts"))
     mod = importlib.import_module("build_npd_seed")
-    head = next(csv.reader(open(mod.OUT, encoding="utf-8")))
+    head = _csv_header(mod.OUT)
     assert head == mod.HEADER
     assert not {"Store", "Employee", "NSV"} & set(head)
 
@@ -75,5 +85,5 @@ def test_full_report_window_follows_loaded_months():
     sys.path.insert(0, str(ROOT / "scripts"))
     mod = importlib.import_module("powerbi_full_sources")
     assert mod.latest_loaded_month() >= "2026-09"
-    d = json.load(open(PBI / "full_report_pages.json", encoding="utf-8"))
+    d = _json(PBI / "full_report_pages.json")
     assert d["required_periods"][1] == mod.latest_loaded_month()
