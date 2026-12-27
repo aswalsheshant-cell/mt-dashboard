@@ -2,7 +2,7 @@
 
 Rebuilt by `scripts/audit_data_source_map.py`. Static map from the repo (model.bim, dashboard/*.html|js, config/data_source_registry.yml, Git, restricted_source_policy.yml).
 
-Generated 2026-12-27. References: 137. Missing: 0. Files in use: 129. Folders with more than one column layout: 13. Unpinned layouts: 0. Unreferenced files: 35.
+Generated 2026-12-27. References: 138. Missing: 0. Files in use: 130. Folders with more than one column layout: 13. Unpinned layouts: 0. Unreferenced files: 35.
 
 ## Missing references
 
@@ -150,6 +150,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 - layout `438642d9f3` (8 columns): `ArticleMaster.csv`
 - layout `4672240f2a` (14 columns): `FY27_Monthly_GMV_MRP.csv`
 - layout `4b503b3dfb` (8 columns): `TDP_New_Articles_Since_Jan26.csv`
+- layout `565c6c28db` (10 columns): `Exception_Rules.csv`
 - layout `6027ba4a46` (3 columns): `ChannelMap_Store.csv`
 - layout `793fa1cb17` (11 columns): `AssumptionTable.csv`
 - layout `8577bd4bc5` (14 columns): `TDP_Focus_Articles.csv`
@@ -184,6 +185,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
   - only in `438642d9f3`: `Article Code`, `Article Description`, `EAN Code`, `Brand`, `Category`, `Sub-category`, `Range`, `Pack Size`
   - only in `4672240f2a`: `Month`, `GMV_MRP_Sales_L`, `NSV_Control_L`, `Source_File`, `Source_SHA256`, `Source_Sheet`, `Field`, `Extraction_Rule`, `Rows_Total`, `Rows_After_Exclusion`
   - only in `4b503b3dfb`: `EAN`, `Brand`, `Article Description`, `Type`, `First Sale`, `Chains New To`, `Primary NSV to Aug-26 (Rs L)`, `Offtake FY27 YTD NSV (Rs L)`
+  - only in `565c6c28db`: `Rule ID`, `Rule Name`, `Metric Key`, `Measure`, `Trigger`, `Owner`, `Action`, `Due Days`, `Status`, `Note`
   - only in `6027ba4a46`: `Store Code`, `Channel`, `Remarks`
   - only in `793fa1cb17`: `Month`, `Chain`, `Brand`, `Category`, `Gross Margin %`, `Trade Spend %`, `Visibility Spend`, `Scheme Spend`, `Other Spend`, `Contribution Margin %`
   - only in `8577bd4bc5`: `Chain`, `Brand`, `EAN`, `Article Description`, `Rank in Chain-Brand`, `FY27 YTD NSV (Rs L)`, `Avg Monthly NSV (Rs L)`, `Share %`, `Cum Share %`, `Chain-Brand FY27 YTD NSV (Rs L)`
@@ -292,6 +294,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 | `PowerBI/SeedData/Masters/ChannelMap_Chain.csv` | yes | - | Power Query: Channel Map Chain |
 | `PowerBI/SeedData/Masters/ChannelMap_Store.csv` | yes | - | Power Query: Channel Map Store |
 | `PowerBI/SeedData/Masters/EAN_Product_Master.csv` | yes | - | Registry: ean_product_master |
+| `PowerBI/SeedData/Masters/Exception_Rules.csv` | no | - | Power Query: Exception Rules |
 | `PowerBI/SeedData/Masters/ForecastOverride.csv` | yes | - | Power Query: Forecast Override |
 | `PowerBI/SeedData/Masters/GST_Config.csv` | yes | - | Power Query: GST Config |
 | `PowerBI/SeedData/Masters/GST_Rate_QC_Table.csv` | yes | - | Power Query: GST Rate QC Table |

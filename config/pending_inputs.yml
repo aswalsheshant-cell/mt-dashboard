@@ -30,8 +30,8 @@ items:
     unblocks: ["24"]
   - id: ALERT_RULES
     status: OWNER_DECISION
-    what_exists: []
-    what_is_missing: "Alert rules and thresholds for Operational Alerts (page 22), then a source table."
+    what_exists: ["PowerBI/SeedData/Masters/Exception_Rules.csv", "PowerBI/DAX/27_Exception_Measures.dax", "PowerBI/docs/ExceptionRules.md"]
+    what_is_missing: "Owner, action and due days for each exception rule (all TBD (human)); the measure for EX04 mapping completeness and EX05 sell-through; whether At Risk counts for EX03; any further rules; and the decision whether page 22 reads the Exception Rules table or a separate alerts feed. Three rules (achievement, growth, run rate) are built on the existing RAG thresholds; page 22 stays blocked until the owner decides."
     owner: "MT Analytics"
     unblocks: ["22"]
   - id: B3_CM2_CLAIMS

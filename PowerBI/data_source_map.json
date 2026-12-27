@@ -2,9 +2,9 @@
   "generated": "2026-12-27",
   "basis": "Static map from the repo (model.bim, dashboard/*.html|js, config/data_source_registry.yml, Git, restricted_source_policy.yml).",
   "counts": {
-    "references": 137,
+    "references": 138,
     "missing_references": 0,
-    "files_in_use": 129,
+    "files_in_use": 130,
     "unpinned_header_layouts": 0,
     "orphan_files": 35
   },
@@ -320,6 +320,17 @@
       "exists": true,
       "files": [
         "PowerBI/SeedData/Masters/RAG_Thresholds.csv"
+      ],
+      "expected_empty": false,
+      "hard_coded_path": false
+    },
+    {
+      "used_by": "Power Query: Exception Rules",
+      "ref": "SeedData\\Masters\\Exception_Rules.csv",
+      "kind": "file",
+      "exists": true,
+      "files": [
+        "PowerBI/SeedData/Masters/Exception_Rules.csv"
       ],
       "expected_empty": false,
       "hard_coded_path": false
@@ -2028,6 +2039,17 @@
       ],
       "columns": 8,
       "header_sig": "8cbeafdeea"
+    },
+    {
+      "path": "PowerBI/SeedData/Masters/Exception_Rules.csv",
+      "tracked": false,
+      "ignored": false,
+      "restricted_class": null,
+      "used_by": [
+        "Power Query: Exception Rules"
+      ],
+      "columns": 10,
+      "header_sig": "565c6c28db"
     },
     {
       "path": "PowerBI/SeedData/Masters/ForecastOverride.csv",
@@ -3975,6 +3997,23 @@
         ],
         "files": [
           "TDP_New_Articles_Since_Jan26.csv"
+        ]
+      },
+      "565c6c28db": {
+        "columns": [
+          "Rule ID",
+          "Rule Name",
+          "Metric Key",
+          "Measure",
+          "Trigger",
+          "Owner",
+          "Action",
+          "Due Days",
+          "Status",
+          "Note"
+        ],
+        "files": [
+          "Exception_Rules.csv"
         ]
       },
       "6027ba4a46": {

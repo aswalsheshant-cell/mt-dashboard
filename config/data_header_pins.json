@@ -292,6 +292,10 @@
       "columns": 8,
       "example": "TDP_New_Articles_Since_Jan26.csv"
     },
+    "565c6c28db": {
+      "columns": 10,
+      "example": "Exception_Rules.csv"
+    },
     "6027ba4a46": {
       "columns": 3,
       "example": "ChannelMap_Store.csv"

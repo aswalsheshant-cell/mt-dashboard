@@ -62,7 +62,7 @@ BOOL_PATTERNS = re.compile(
 
 # Text columns whose names look numeric ("Offer to consumer" holds 0.25 and also "BOGO").
 STRING_COLUMNS = {"Description", "Locations", "Offer to consumer", "Article Description", "First Sale", "First Month In Chain"}
-INT_COLUMNS = {"Rank In Chain Brand"}
+INT_COLUMNS = {"Rank In Chain Brand", "Due Days"}
 
 
 def infer_data_type(col_name):
@@ -275,6 +275,10 @@ KNOWN_COLUMNS = {
     ],
     "Dim RAG Threshold": [
         "Metric", "Green", "Amber", "Red", "Lower_Is_Better", "Unit",
+    ],
+    "Exception Rules": [
+        "Rule ID", "Rule Name", "Metric Key", "Measure", "Trigger", "Owner",
+        "Action", "Due Days", "Status", "Note",
     ],
     "Fact Nielsen Pack": [
         "MonthStart", "Month", "FY Year", "Nielsen Category",
@@ -617,6 +621,7 @@ PQ_TABLE_MAP = {
     "37_GST_Rate_QC_Table.pq": [("GST Rate QC Table", "table")],
     "38_GST_Config.pq": [("GST Config", "table")],
     "64_Dim_RAG_Threshold.pq": [("Dim RAG Threshold", "table")],
+    "67_Exception_Rules.pq": [("Exception Rules", "table")],
     "39_PL_Expense_Input.pq": [("PL Expense Input", "table")],
     "40_CustCode_Chain_Map.pq": [("CustCode Chain Map", "table")],
     "41_DistContWeights.pq": [("Dist Cont Weights", "table")],

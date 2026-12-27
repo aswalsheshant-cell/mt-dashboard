@@ -64,6 +64,7 @@ AREA_BY_FILE = {
     "24_Primary_Target_Scorecard_Measures.dax": "Primary target scorecard",
     "25_NPD_Measures.dax": "NPD tracker",
     "26_Q3_Target_Measures.dax": "Q3 target",
+    "27_Exception_Measures.dax": "Exception rules",
 }
 
 CSV_COLUMNS = [

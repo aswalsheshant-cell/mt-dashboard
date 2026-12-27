@@ -1,0 +1,70 @@
+// =====================================================================
+// EXCEPTION MEASURES  —  exception-first view
+// =====================================================================
+// A rule's threshold is NOT written here: it comes from 'Dim RAG Threshold' through the RAG measures in
+// 01_CoreMeasures.dax. Who owns a rule, what to do and by when come from the 'Exception Rules' table, which the
+// business fills in. Only rules whose Status is READY are counted.
+//
+// Each flag returns 1 = breached, 0 = fine, BLANK = cannot be judged (no actuals, or no threshold row).
+// Missing data is never drawn as 0. Rule ids EX01..EX03 below match PowerBI/SeedData/Masters/Exception_Rules.csv.
+// =====================================================================
+
+// Achievement % is below the amber boundary (the red band).
+Exception Flag Achievement =
+VAR _v = [Achievement %]
+VAR _amber = [RAG Achievement Amber]
+RETURN
+    IF ( ISBLANK ( _v ) || ISBLANK ( _amber ), BLANK (), IF ( _v < _amber, 1, 0 ) )
+
+// MoM Growth % is below the amber boundary (the red band).
+Exception Flag Growth =
+VAR _v = [MoM Growth %]
+VAR _amber = [RAG Growth Amber]
+RETURN
+    IF ( ISBLANK ( _v ) || ISBLANK ( _amber ), BLANK (), IF ( _v < _amber, 1, 0 ) )
+
+// Required run rate divided by current run rate is above the amber bound, which means At Risk or Critical.
+Exception Flag Run Rate =
+VAR _cur = [Current Run Rate]
+VAR _ratio = DIVIDE ( [Required Run Rate], _cur )
+VAR _amber = [RAG Run Rate Amber]
+RETURN
+    IF ( ISBLANK ( _cur ) || _cur = 0 || ISBLANK ( _ratio ) || ISBLANK ( _amber ), BLANK (), IF ( _ratio > _amber, 1, 0 ) )
+
+// The flag for the rule in context (one row of the Exception Rules table). BLANK when the rule is not READY.
+Exception Rule Flag =
+VAR _id = SELECTEDVALUE ( 'Exception Rules'[Rule ID] )
+VAR _status = SELECTEDVALUE ( 'Exception Rules'[Status] )
+RETURN
+    IF (
+        _status <> "READY",
+        BLANK (),
+        SWITCH (
+            _id,
+            "EX01", [Exception Flag Achievement],
+            "EX02", [Exception Flag Growth],
+            "EX03", [Exception Flag Run Rate],
+            BLANK ()
+        )
+    )
+
+// How many READY rules are breached for the current selection (whole business, or one chain / brand in a table).
+Exceptions Open = SUMX ( 'Exception Rules', COALESCE ( [Exception Rule Flag], 0 ) )
+
+// Rules that could not be judged for the current selection: not READY, no actuals or no threshold. Read this next to Exceptions Open so a 0 cannot hide missing data.
+Exceptions Not Judged = SUMX ( 'Exception Rules', IF ( ISBLANK ( [Exception Rule Flag] ), 1, 0 ) )
+
+// Open exceptions whose rule has no owner yet (owner blank or TBD (human)).
+Exceptions Open Without Owner =
+SUMX (
+    FILTER ( 'Exception Rules', ISBLANK ( 'Exception Rules'[Owner] ) || 'Exception Rules'[Owner] = "TBD (human)" ),
+    COALESCE ( [Exception Rule Flag], 0 )
+)
+
+// One line for a card: how many are open, how many have no owner, how many rules were not judged.
+Exceptions Summary =
+IF (
+    COUNTROWS ( 'Exception Rules' ) = 0,
+    "No exception rules loaded",
+    [Exceptions Open] & " open (" & [Exceptions Open Without Owner] & " without an owner); " & [Exceptions Not Judged] & " rule(s) not judged"
+)

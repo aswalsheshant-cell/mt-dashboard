@@ -6,8 +6,8 @@ Column meanings are in `DataDictionary.md`; this file covers measures.
 
 ## Where it stands
 
-- Measures in the model: **563** (10 are hidden helpers that start with `_`).
-- Meaning written in the DAX file: **148** of 563.
+- Measures in the model: **571** (10 are hidden helpers that start with `_`).
+- Meaning written in the DAX file: **156** of 571.
 - Measures used on a report page: **257**; of those, meaning written: **72**.
 - Owner: **TBD (human)** on every row. Owners come from the business, not from this tool.
 
@@ -25,6 +25,7 @@ for the business. The owner should confirm those that sit on a page leadership s
 | Data quality | 49 | 12 | 37 |
 | Distributor secondary | 16 | 0 | 16 |
 | Dynamic drill | 10 | 4 | 6 |
+| Exception rules | 8 | 8 | 0 |
 | Export / display | 6 | 0 | 6 |
 | Field parameters | 2 | 0 | 2 |
 | Forecast | 27 | 14 | 13 |

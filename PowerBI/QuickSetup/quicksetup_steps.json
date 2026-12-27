@@ -186,6 +186,10 @@
       "65_NPD_Article_Chain.pq": [
         "# RENAME QUERY TO: NPD Article Chain",
         "# NOTE: Needs pRootFolder; reads SeedData\\Masters\\NPD_Article_Chain.csv (rebuild with scripts/build_npd_seed.py); counts only, no NSV; no relationship; measures in DAX 25."
+      ],
+      "67_Exception_Rules.pq": [
+        "# RENAME QUERY TO: Exception Rules",
+        "# NOTE: Needs pRootFolder; reads SeedData\\Masters\\Exception_Rules.csv (owner, action and due are filled in by the business); no relationship."
       ]
     },
     "excluded": {}
@@ -290,6 +294,10 @@
       "25_NPD_Measures.dax": [
         "# TARGET: _Measures table (needs query 65)",
         "# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar. Not run in Desktop yet (B5)."
+      ],
+      "27_Exception_Measures.dax": [
+        "# TARGET: _Measures table (needs query 67 'Exception Rules' and the RAG measures in 01_CoreMeasures.dax)",
+        "# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar. Not run in Desktop yet."
       ]
     },
     "excluded": {}

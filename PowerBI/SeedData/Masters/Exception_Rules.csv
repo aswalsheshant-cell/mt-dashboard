@@ -1,0 +1,6 @@
+Rule ID,Rule Name,Metric Key,Measure,Trigger,Owner,Action,Due Days,Status,Note
+EX01,Achievement below amber,achievement_pct,Achievement %,Below the amber boundary,TBD (human),TBD (human),,READY,Threshold is read from Dim RAG Threshold. Works for the whole selection or per chain / brand in a table.
+EX02,MoM growth below amber,growth_pct,MoM Growth %,Below the amber boundary,TBD (human),TBD (human),,READY,Threshold is read from Dim RAG Threshold.
+EX03,Run rate behind,run_rate_ratio,Required Run Rate divided by Current Run Rate,Ratio above the amber bound (At Risk or Critical),TBD (human),TBD (human),,READY,Owner to confirm whether At Risk counts as an exception or only Critical.
+EX04,Mapping completeness below amber,mapping_completeness_pct,,Below the amber boundary,TBD (human),TBD (human),,NO_MEASURE,The HTML dashboard applies this threshold to current-FY primary mapping health. No Power BI measure is confirmed to be the same number; Primary Dist Coverage % is a candidate only.
+EX05,Sell-through below amber,sell_through_ratio,,Below the amber boundary,TBD (human),TBD (human),,NO_MEASURE,The threshold exists in the config but no code reads it, so what it divides by what is not confirmed. Sell-Through % in the secondary measures is Secondary divided by Primary.
