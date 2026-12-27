@@ -25,7 +25,7 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 Total Primary NSV Value Label =
@@ -34,16 +34,17 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
+// Raw all-in offtake (counter included). Headline MT label = [NSV Value Label].
 Total Offtake NSV Value Label =
 VAR v = [Total Offtake NSV]
 RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 Total MRP Sales Value Label =
@@ -52,7 +53,7 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 // P&L, Forecast pages: point this at whichever base measure the card uses

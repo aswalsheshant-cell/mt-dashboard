@@ -697,7 +697,8 @@ Weighted Distribution = AVERAGE ( 'Fact TDP'[Weighted Distribution] )
 
 // Velocity
 Sales per TDP   = DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point
-Offtake per TDP = DIVIDE ( [Total Offtake NSV], [TDP] )
+// MT offtake (Reliance Brand Counter out), same basis as Sales per TDP above.
+Offtake per TDP = DIVIDE ( [Total MT NSV], [TDP] )
 Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
 
 // Growth
@@ -1121,6 +1122,9 @@ Secondary Offtake Qty = [Total Offtake Qty]
 // ---------- Article inclusion: offtake this month OR previous month ----------
 // Primary can lead/lag secondary by a month, so an article counts as "active"
 // if it had offtake in the selected month or the one before.
+// Deliberately the raw [Total Offtake NSV]: this is an "any offtake evidence?" test per
+// article, so counter-only sales still count. Counter rows sit under their own chain
+// (Reliance Brand Counter), so a Reliance Retail context never picks them up.
 Article Has Offtake (Curr or Prev) =
 VAR _curr = [Total Offtake NSV]
 VAR _prev = CALCULATE ( [Total Offtake NSV], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
@@ -1351,6 +1355,10 @@ CALCULATE ( COUNTROWS ( 'Fact Offtake Sales' ),
 // =====================================================================
 
 // ---------- Secondary evidence at the Chain x Brand x Article grain ----------
+// These use the raw [Total Offtake NSV] on purpose: they are evidence at chain grain, and
+// the Reliance Brand Counter rows sit under their own chain ("Reliance Brand Counter"),
+// which Primary never allocates to. Do NOT switch them to [Total MT NSV] (that would drop
+// non-MT chains that legitimately carry offtake evidence).
 Offtake NSV (CBA, M) = [Total Offtake NSV]   // current month, current C/B/A context
 
 Offtake NSV (CBA, M+1) =
@@ -1525,10 +1533,15 @@ Offtake Channel =
 VAR _byStore =
     LOOKUPVALUE ( 'Channel Map Store'[Channel],
         'Channel Map Store'[Store Code], 'Fact Offtake Sales'[Store Code] )
+// ChannelMap_Chain still lists Nykaa as "Nykaa SS(fsn)"; Chain Master / Chain Alias use "Nykaa SS".
+VAR _chainKey =
+    IF ( 'Fact Offtake Sales'[Chain] = "Nykaa SS", "Nykaa SS(fsn)", 'Fact Offtake Sales'[Chain] )
 VAR _byChain =
     LOOKUPVALUE ( 'Channel Map Chain'[Channel],
-        'Channel Map Chain'[Chain], 'Fact Offtake Sales'[Chain] )
-RETURN COALESCE ( _byStore, _byChain, "Unmapped" )
+        'Channel Map Chain'[Chain], _chainKey )
+// Reliance staffed Brand Counter rows are their own bucket -- never MT, never "Unmapped".
+RETURN IF ( 'Fact Offtake Sales'[Is Brand Counter], "RBC",
+            COALESCE ( _byStore, _byChain, "Unmapped" ) )
 
 // ---------- Channel splits ----------
 // PRIMARY (authoritative — explicit Channel from File 2 / Fact Primary Article)
@@ -1537,10 +1550,12 @@ Primary SIS  = CALCULATE ( [Primary NSV (Article)], 'Fact Primary Article'[Chann
 Primary EB2B = CALCULATE ( [Primary NSV (Article)], 'Fact Primary Article'[Channel] = "EB2B" )
 Primary MT   = CALCULATE ( [Primary NSV (Article)], 'Fact Primary Article'[Channel] = "MT" )
 
-// OFFTAKE (derived Channel)
+// OFFTAKE (derived Channel). [Offtake MT] is the channel-map basis (excludes Nykaa FSN = EB2B
+// and the Brand Counter); [Total MT NSV] is the Chain Master basis used for headline MT.
 Offtake SIS  = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "SIS" )
 Offtake EB2B = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "EB2B" )
 Offtake MT   = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "MT" )
+Offtake RBC = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "RBC" )
 Offtake Unmapped Channel = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "Unmapped" )
 
 // ---------- Display in Cr (Indian) ----------
@@ -1603,7 +1618,7 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 Total Primary NSV Value Label =
@@ -1612,16 +1627,17 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
+// Raw all-in offtake (counter included). Headline MT label = [NSV Value Label].
 Total Offtake NSV Value Label =
 VAR v = [Total Offtake NSV]
 RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 Total MRP Sales Value Label =
@@ -1630,7 +1646,7 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 // P&L, Forecast pages: point this at whichever base measure the card uses
@@ -1805,7 +1821,7 @@ VAR v = [On-Invoice Margin Pass-on Value]
 RETURN
     IF ( ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 // ---------- MoM MOVEMENT (needs the Date Table -> Fact Primary Article relationship) ----------

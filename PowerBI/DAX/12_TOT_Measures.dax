@@ -121,7 +121,7 @@ VAR v = [On-Invoice Margin Pass-on Value]
 RETURN
     IF ( ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 // ---------- MoM MOVEMENT (needs the Date Table -> Fact Primary Article relationship) ----------

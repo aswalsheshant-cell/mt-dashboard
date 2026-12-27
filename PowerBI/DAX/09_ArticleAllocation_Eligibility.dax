@@ -20,6 +20,10 @@
 // =====================================================================
 
 // ---------- Secondary evidence at the Chain x Brand x Article grain ----------
+// These use the raw [Total Offtake NSV] on purpose: they are evidence at chain grain, and
+// the Reliance Brand Counter rows sit under their own chain ("Reliance Brand Counter"),
+// which Primary never allocates to. Do NOT switch them to [Total MT NSV] (that would drop
+// non-MT chains that legitimately carry offtake evidence).
 Offtake NSV (CBA, M) = [Total Offtake NSV]   // current month, current C/B/A context
 
 Offtake NSV (CBA, M+1) =
