@@ -187,6 +187,13 @@ let
     FixChain4 = Table.ReplaceValue(FixChain3, "Dabur New U",                    "H&B",       Replacer.ReplaceValue, {"Chain"}),
     // Owner 2026-10-18: "Dabur New" (as written in the Sep'26 Cont% split table) is the same chain as H&B
     FixChain4b = Table.ReplaceValue(FixChain4, "Dabur New",                     "H&B",       Replacer.ReplaceValue, {"Chain"}),
-    FixChain5 = Table.ReplaceValue(FixChain4b, "Centro",                        "Azorte",    Replacer.ReplaceValue, {"Chain"})
+    FixChain5 = Table.ReplaceValue(FixChain4b, "Centro",                        "Azorte",    Replacer.ReplaceValue, {"Chain"}),
+    // FY Year is DERIVED from the month (MonthStart) with fnFYLabel (THE ONE FY RULE) -- never
+    // copied from the source file -- so it always matches 'Date Table'[FY Year] and FY28+
+    // appears on its own. Falls back to the source text only when the month itself is missing.
+    FYNew = Table.AddColumn(FixChain5, "FY Year New",
+        each if [MonthStart] = null then [FY Year] else fnFYLabel([MonthStart]), type text),
+    FYDropOld = Table.RemoveColumns(FYNew, {"FY Year"}),
+    FYDerived = Table.RenameColumns(FYDropOld, {{"FY Year New", "FY Year"}})
 in
-    FixChain5
+    FYDerived
