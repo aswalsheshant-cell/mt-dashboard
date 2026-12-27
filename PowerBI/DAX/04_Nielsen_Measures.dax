@@ -27,6 +27,7 @@ Market Share YoY Change = [Market Share %] - [Last Year Market Share %]
 Market Share BPS Change = [Market Share MoM Change] * 10000
 Market Share YoY BPS    = [Market Share YoY Change] * 10000
 
+// Market Share BPS Change as text: up arrow and plus sign, or down arrow, then the value and bps; empty when there is no change figure.
 MS BPS Label =
 VAR b = [Market Share BPS Change]
 RETURN IF ( ISBLANK ( b ), "", IF ( b >= 0, "▲ +", "▼ " ) ) & FORMAT ( b, "0" ) & " bps"
