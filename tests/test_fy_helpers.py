@@ -241,9 +241,9 @@ class TestCanonChain:
         # Metro C&C is defined later in CHAIN_ALIASES so it silently wins (last-write wins).
         # This is a data-quality ambiguity — investigate which canon is correct in source data.
         ("metro-cnc-rrl",           "Metro C&C"),
-        ("dmart",                   "Dmart"),
-        ("d-mart",                  "Dmart"),
-        ("d-mart ",                 "Dmart"),
+        ("dmart",                   "DMart"),
+        ("d-mart",                  "DMart"),
+        ("d-mart ",                 "DMart"),
         ("FSN",                     "Nykaa (FSN)"),
         ("nykaa ss(fsn)",           "Nykaa (FSN)"),
         ("apollo",                  "Apollo"),
@@ -269,11 +269,11 @@ class TestCanonChain:
 
     def test_nbsp_stripped(self):
         # Non-breaking space should be treated like a regular space
-        assert canon_chain("dmart\xa0") == "Dmart"
+        assert canon_chain("dmart\xa0") == "DMart"
 
     def test_case_insensitive(self):
-        assert canon_chain("DMART") == "Dmart"
-        assert canon_chain("Dmart") == "Dmart"
+        assert canon_chain("DMART") == "DMart"
+        assert canon_chain("Dmart") == "DMart"
 
 
 # ---------------------------------------------------------------------------
