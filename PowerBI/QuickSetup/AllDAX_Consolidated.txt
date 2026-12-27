@@ -150,9 +150,11 @@ Latest Month NSV =
 VAR _lm = CALCULATE ( MAX ( 'Fact Offtake Sales'[MonthStart] ), ALL ( 'Date Table' ) )
 RETURN CALCULATE ( [NSV], 'Date Table'[MonthStart] = _lm )
 
+// NSV one month before the month in context.
 Previous Month NSV =
 CALCULATE ( [NSV], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
 
+// NSV compared with Previous Month NSV, as a % of the previous month.
 MoM Growth % =
 VAR cur = [NSV]
 VAR prev = [Previous Month NSV]
@@ -161,6 +163,7 @@ RETURN DIVIDE ( cur - prev, prev )
 Last Year Same Month NSV =
 CALCULATE ( [NSV], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
 
+// NSV compared with the same month last year, as a % of last year.
 YoY Growth % =
 DIVIDE ( [NSV] - [Last Year Same Month NSV], [Last Year Same Month NSV] )
 
@@ -200,9 +203,11 @@ RETURN
         DATESINPERIOD ( 'Date Table'[Date], EOMONTH ( _curMonth, -1 ), -6, MONTH )
     )
 
+// NSV compared with the L3M Average Sales, as a % of that average.
 Growth vs L3M % = DIVIDE ( [NSV] - [L3M Average Sales], [L3M Average Sales] )
 
 // ---------- CONTRIBUTION & RANK ----------
+// This selection's NSV as a share of the NSV of all chains, brands and categories picked in the slicers.
 Contribution % =
 DIVIDE (
     [NSV],
@@ -241,10 +246,12 @@ Top 3 Chains =
     )
 
 // ---------- PRIMARY vs OFFTAKE ----------
+// Total Primary NSV minus Total MT NSV (offtake). The two are different measures, so part of the gap is definition, not business movement.
 Primary vs Offtake Gap = [Total Primary NSV] - [Total MT NSV]
 Primary vs Offtake Gap % = DIVIDE ( [Total Primary NSV] - [Total MT NSV], [Total MT NSV] )
 
 // ---------- GROWTH ARROW (for tables / cards) ----------
+// MoM Growth % as text: up arrow for zero or above, down arrow below; empty when there is no MoM figure.
 MoM Arrow =
 VAR g = [MoM Growth %]
 RETURN IF ( ISBLANK ( g ), "", IF ( g >= 0, "▲ ", "▼ " ) ) & FORMAT ( g, "0.0%" )
@@ -258,12 +265,19 @@ RETURN IF ( ISBLANK ( g ), "", IF ( g >= 0, "▲ ", "▼ " ) ) & FORMAT ( g, "0.
 // config/analytics_config.json ("rag"), the same file the HTML dashboard reads. A metric with no row returns BLANK,
 // and the status / colour measures below then show "No threshold" / grey instead of using a number of their own.
 // Percent metrics are stored in percent (100 = 100%), so they are divided by 100 here to compare with fractions.
+// Green band for Achievement %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
 RAG Achievement Green = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Green] ), 'Dim RAG Threshold'[Metric] = "achievement_pct" ), 100 )
+// Amber band for Achievement %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
 RAG Achievement Amber = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Amber] ), 'Dim RAG Threshold'[Metric] = "achievement_pct" ), 100 )
+// Green band for Growth %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
 RAG Growth Green = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Green] ), 'Dim RAG Threshold'[Metric] = "growth_pct" ), 100 )
+// Amber band for Growth %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
 RAG Growth Amber = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Amber] ), 'Dim RAG Threshold'[Metric] = "growth_pct" ), 100 )
+// Green band for the run-rate ratio (required divided by current), from Dim RAG Threshold.
 RAG Run Rate Green = CALCULATE ( MAX ( 'Dim RAG Threshold'[Green] ), 'Dim RAG Threshold'[Metric] = "run_rate_ratio" )
+// Amber band for the run-rate ratio (required divided by current), from Dim RAG Threshold.
 RAG Run Rate Amber = CALCULATE ( MAX ( 'Dim RAG Threshold'[Amber] ), 'Dim RAG Threshold'[Metric] = "run_rate_ratio" )
+// Red band for the run-rate ratio (required divided by current), from Dim RAG Threshold.
 RAG Run Rate Red = CALCULATE ( MAX ( 'Dim RAG Threshold'[Red] ), 'Dim RAG Threshold'[Metric] = "run_rate_ratio" )
 
 // Conditional-format colour (use in "Font color > fx > Field value")
@@ -281,18 +295,22 @@ SWITCH ( TRUE (),
 )
 
 // ---------- TOP / BOTTOM MOVERS (Executive Summary) ----------
+// The chain with the highest MoM Growth % among the chains in the current selection.
 Top Growing Chain =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Chain Master'[Chain] ), [MoM Growth %], DESC )
 RETURN CONCATENATEX ( t, 'Chain Master'[Chain], ", " )
 
+// The chain with the lowest MoM Growth % among the chains in the current selection.
 Top Declining Chain =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Chain Master'[Chain] ), [MoM Growth %], ASC )
 RETURN CONCATENATEX ( t, 'Chain Master'[Chain], ", " )
 
+// The brand with the highest MoM Growth % among the brands in the current selection.
 Top Growing Brand =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Brand Master'[Brand] ), [MoM Growth %], DESC )
 RETURN CONCATENATEX ( t, 'Brand Master'[Brand], ", " )
 
+// The category with the highest MoM Growth % among the categories in the current selection.
 Top Growing Category =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Category Master'[Category] ), [MoM Growth %], DESC )
 RETURN CONCATENATEX ( t, 'Category Master'[Category], ", " )
@@ -320,6 +338,7 @@ Last Actual Month =
         FILTER ( ALL ( 'Date Table' ), [Actual (Basis)] > 0 )
     )
 
+// TY Target for the months up to the last month that has actuals.
 Target PTD =
     CALCULATE (
         [TY Target],
@@ -333,8 +352,10 @@ Actual PTD =
     )
 
 // ---------- ACHIEVEMENT ----------
+// Actual PTD divided by Target PTD: how much of the target for the months so far has been delivered.
 Achievement % = DIVIDE ( [Actual PTD], [Target PTD] )
 
+// Actual PTD minus Target PTD. A negative number means behind target.
 Gap to Target = [Actual PTD] - [Target PTD]
 
 Gap to Target % = DIVIDE ( [Gap to Target], [Target PTD] )
@@ -374,6 +395,7 @@ Required Run Rate =
         [Months Remaining]
     )
 
+// Required Run Rate divided by Current Run Rate, read against the bands in Dim RAG Threshold: Ahead, On Track, At Risk or Critical. Shows No actuals or No threshold when it cannot be judged.
 Run Rate Status =
     VAR _req = [Required Run Rate]
     VAR _cur = [Current Run Rate]
@@ -632,6 +654,7 @@ Required Growth % = DIVIDE ( [FY27 Forecast] - [FY26 Actual Offtake], [FY26 Actu
 Has Actual = IF ( [Total Offtake NSV] > 0, TRUE (), FALSE () )
 Actual NSV = [Total Offtake NSV]
 Forecast vs Actual = [Actual NSV] - [Final Forecast]
+// Actual NSV minus Final Forecast, as a % of Final Forecast. Positive means actual is above forecast.
 Forecast vs Actual % = DIVIDE ( [Actual NSV] - [Final Forecast], [Final Forecast] )
 // Accuracy is judged chain by chain and month by month, then added up (WAPE). The old single-line version took ABS after
 // summing, so a chain over target and a chain under target cancelled out and the total looked perfect.
@@ -642,18 +665,22 @@ VAR _grid =
     FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
 RETURN SUMX ( _grid, ABS ( [Actual NSV] - [Final Forecast] ) )
 
+// Actual NSV added up over the chain-months that have actuals: the base that Forecast WAPE % divides by.
 Forecast Scored Actual =
 VAR _grid =
     FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
 RETURN SUMX ( _grid, [Actual NSV] )
 
+// Final Forecast added up over the same chain-months that have actuals.
 Forecast Scored Forecast =
 VAR _grid =
     FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
 RETURN SUMX ( _grid, [Final Forecast] )
 
+// Forecast Abs Error divided by Forecast Scored Actual. Lower is better; 0% means every chain-month hit the forecast.
 Forecast WAPE % = DIVIDE ( [Forecast Abs Error], [Forecast Scored Actual] )
 
+// 1 minus Forecast WAPE %, never below 0. Blank when there are no actuals.
 Forecast Accuracy % =
 IF ( [Has Actual], MAX ( 0, 1 - [Forecast WAPE %] ), BLANK () )
 
@@ -704,6 +731,7 @@ Market Share YoY Change = [Market Share %] - [Last Year Market Share %]
 Market Share BPS Change = [Market Share MoM Change] * 10000
 Market Share YoY BPS    = [Market Share YoY Change] * 10000
 
+// Market Share BPS Change as text: up arrow and plus sign, or down arrow, then the value and bps; empty when there is no change figure.
 MS BPS Label =
 VAR b = [Market Share BPS Change]
 RETURN IF ( ISBLANK ( b ), "", IF ( b >= 0, "▲ +", "▼ " ) ) & FORMAT ( b, "0" ) & " bps"
@@ -845,6 +873,7 @@ Numeric Distribution = AVERAGE ( 'Fact TDP'[Numeric Distribution] )
 Weighted Distribution = AVERAGE ( 'Fact TDP'[Weighted Distribution] )
 
 // Velocity
+// NSV divided by TDP: sales per point of distribution.
 Sales per TDP   = DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point
 Offtake per TDP = DIVIDE ( [Total Offtake NSV], [TDP] )
 Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
@@ -852,6 +881,7 @@ Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
 // Growth
 Prev Month TDP = CALCULATE ( [TDP], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
 Last Year TDP  = CALCULATE ( [TDP], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+// TDP compared with Prev Month TDP, as a % of the previous month.
 TDP MoM Growth % = DIVIDE ( [TDP] - [Prev Month TDP], [Prev Month TDP] )
 TDP YoY Growth % = DIVIDE ( [TDP] - [Last Year TDP], [Last Year TDP] )
 
@@ -864,6 +894,7 @@ DIVIDE ( [TDP],
 // "is growth coming from better distribution or better velocity?"
 Sales Growth vs TDP Growth = [MoM Growth %] - [TDP MoM Growth %]
 
+// Label for why NSV moved: Distribution-led (TDP grew at least as fast as NSV), Velocity-led (NSV grew faster than TDP, or TDP has no figure), Mixed, or Declining (NSV not growing).
 Growth Driver =
 VAR sg = [MoM Growth %]
 VAR tg = [TDP MoM Growth %]
@@ -3189,20 +3220,24 @@ CALCULATE (
     FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && [Primary NSV INR] > 0 )
 )
 
+// Primary NSV from the start of the financial year to the last month that has primary actuals.
 Primary Actual PTD =
 CALCULATE (
     [Primary NSV INR],
     FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && 'Date Table'[MonthStart] <= [Primary Last Actual Month] )
 )
 
+// TY Target from the start of the financial year to the last month that has primary actuals.
 Primary Target PTD =
 CALCULATE (
     [TY Target],
     FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && 'Date Table'[MonthStart] <= [Primary Last Actual Month] )
 )
 
+// Primary Actual PTD divided by Primary Target PTD.
 Primary Achievement % = DIVIDE ( [Primary Actual PTD], [Primary Target PTD] )
 
+// Primary Actual PTD minus Primary Target PTD. A negative number means behind target.
 Primary Gap to Target = [Primary Actual PTD] - [Primary Target PTD]
 
 Primary Months Elapsed =
@@ -3211,14 +3246,17 @@ CALCULATE (
     FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && 'Date Table'[MonthStart] <= [Primary Last Actual Month] )
 )
 
+// Primary Actual PTD divided by the months elapsed: average primary NSV per month so far.
 Primary Current Run Rate = DIVIDE ( [Primary Actual PTD], [Primary Months Elapsed] )
 
+// Full-year TY Target minus Primary Actual PTD, divided by the months left in the year: the monthly primary needed to reach target.
 Primary Required Run Rate =
 DIVIDE (
     CALCULATE ( [TY Target], ALL ( 'Date Table' ) ) - [Primary Actual PTD],
     [Months In FY] - [Primary Months Elapsed]
 )
 
+// Required divided by current primary run rate: up to 1.00 Ahead, up to 1.05 On Track, up to 1.15 At Risk, above that Critical. These bands are written in the formula, not read from Dim RAG Threshold.
 Primary Run Rate Status =
 VAR _cur = [Primary Current Run Rate]
 VAR _ratio = DIVIDE ( [Primary Required Run Rate], _cur )

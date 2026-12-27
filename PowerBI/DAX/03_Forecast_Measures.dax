@@ -83,6 +83,7 @@ Required Growth % = DIVIDE ( [FY27 Forecast] - [FY26 Actual Offtake], [FY26 Actu
 Has Actual = IF ( [Total Offtake NSV] > 0, TRUE (), FALSE () )
 Actual NSV = [Total Offtake NSV]
 Forecast vs Actual = [Actual NSV] - [Final Forecast]
+// Actual NSV minus Final Forecast, as a % of Final Forecast. Positive means actual is above forecast.
 Forecast vs Actual % = DIVIDE ( [Actual NSV] - [Final Forecast], [Final Forecast] )
 // Accuracy is judged chain by chain and month by month, then added up (WAPE). The old single-line version took ABS after
 // summing, so a chain over target and a chain under target cancelled out and the total looked perfect.
@@ -93,18 +94,22 @@ VAR _grid =
     FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
 RETURN SUMX ( _grid, ABS ( [Actual NSV] - [Final Forecast] ) )
 
+// Actual NSV added up over the chain-months that have actuals: the base that Forecast WAPE % divides by.
 Forecast Scored Actual =
 VAR _grid =
     FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
 RETURN SUMX ( _grid, [Actual NSV] )
 
+// Final Forecast added up over the same chain-months that have actuals.
 Forecast Scored Forecast =
 VAR _grid =
     FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
 RETURN SUMX ( _grid, [Final Forecast] )
 
+// Forecast Abs Error divided by Forecast Scored Actual. Lower is better; 0% means every chain-month hit the forecast.
 Forecast WAPE % = DIVIDE ( [Forecast Abs Error], [Forecast Scored Actual] )
 
+// 1 minus Forecast WAPE %, never below 0. Blank when there are no actuals.
 Forecast Accuracy % =
 IF ( [Has Actual], MAX ( 0, 1 - [Forecast WAPE %] ), BLANK () )
 
