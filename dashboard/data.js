@@ -1114,37 +1114,51 @@ window.DASH = {
     "name": "Mamaearth",
     "fy26": 26415.18,
     "value": 26415.18,
-    "secondary_fy25": 20638.66
+    "secondary_fy25": 20638.66,
+    "fy27": 13451.34
    },
    {
     "name": "The Derma Co",
     "fy26": 3992.56,
     "value": 3992.56,
-    "secondary_fy25": 1887.68
+    "secondary_fy25": 1887.68,
+    "fy27": 5234.02
    },
    {
     "name": "Aqualogica",
     "fy26": 547.87,
     "value": 547.87,
-    "secondary_fy25": 608.83
+    "secondary_fy25": 608.83,
+    "fy27": 300.5
    },
    {
     "name": "BBlunt",
     "fy26": 139.54,
     "value": 139.54,
-    "secondary_fy25": 193.24
+    "secondary_fy25": 193.24,
+    "fy27": 37.47
    },
    {
     "name": "Dr. Sheth's",
     "fy26": 20.77,
     "value": 20.77,
-    "secondary_fy25": 0.0
+    "secondary_fy25": 0.0,
+    "fy27": 20.69
    },
    {
     "name": "Pure Origin",
     "fy26": 3.95,
     "value": 3.95,
-    "secondary_fy25": 3.95
+    "secondary_fy25": 3.95,
+    "fy27": 0.46
+   },
+   {
+    "name": "Lumineve",
+    "fy27": 0.37
+   },
+   {
+    "name": "Staze",
+    "fy27": 0.13
    }
   ],
   "provenance": "Rebuilt from 12 monthly store x article extracts (Apr-25..Mar-26). Reliance Brand Counter partitioned out per the CLAUDE.md dedup rule (macro already subsumes counter sales). NSV in INR Lakh.",
@@ -2998589,7 +2998603,7 @@ window.DASH = {
   "reconciliation": {
    "sum_of_buckets": 9878.09,
    "actual_delta": 9878.09,
-   "variance": 0.0,
+   "variance": -0.0,
    "status": "PASS"
   },
   "asp": {

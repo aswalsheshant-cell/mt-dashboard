@@ -1057,7 +1057,7 @@ def _read_offtake_csv_ragged_leading_block(fp):
     return pd.DataFrame(good_rows, columns=header)
 
 
-def load_offtake_article_files(src, site_sink=None):
+def load_offtake_article_files(src, site_sink=None, brand_sink=None):
     """Aggregates NEW monthly store x article offtake extracts (.xlsb, one
     workbook per calendar month, each carrying a Brand Counter sheet plus a
     general/non-brand-counter sheet) into chain-month / (zone,state)-month
@@ -1075,7 +1075,10 @@ def load_offtake_article_files(src, site_sink=None):
     identity per (chain, month) -- {(chain, mo): {"sites": set(Site Code),
     "nsv": total, "nsv_no_site": NSV on rows with a blank Site Code}} -- on
     the SAME rows the NSV above uses (Reliance Brand Counter already
-    excluded), for pos_store_block(). Return value is unchanged."""
+    excluded), for pos_store_block(). Return value is unchanged.
+    Optional brand_sink (dict): when given, also collects {brand: {month: NSV}}
+    on the same rows (counter excluded) so --offtake-patch can fill by_brand
+    for the new FY. Return value is unchanged."""
     files = sorted([*src.rglob("*.xlsb"), *src.rglob("*.xlsx"), *src.rglob("*.csv")])
     chain_month, zsm = {}, {}
     for fp in files:
@@ -1161,6 +1164,13 @@ def load_offtake_article_files(src, site_sink=None):
                     e["sites"].update(g.loc[~g["_ns"], "_sc"])
                     e["nsv"] += float(g["_nsv"].sum())
                     e["nsv_no_site"] += float(g.loc[g["_ns"], "_nsv"].sum())
+            if brand_sink is not None and "Brand" in df.columns:
+                _b = df["Brand"].map(lambda x: canon_brand(x) if pd.notna(x) else None)
+                # blank / numeric-only brand labels (e.g. "0.0") are not brands
+                _ok = _b.notna() & ~_b.astype(str).str.fullmatch(r"[\d.\s]*")
+                for (brand, mo), v in df[_ok].assign(_brand=_b[_ok]).groupby(["_brand", "_month"])["_nsv"].sum().items():
+                    brand_sink.setdefault(brand, {})
+                    brand_sink[brand][mo] = brand_sink[brand].get(mo, 0.0) + float(v)
             for (chain, mo), v in df.groupby(["_chain", "_month"])["_nsv"].sum().items():
                 chain_month.setdefault(chain, {})
                 chain_month[chain][mo] = chain_month[chain].get(mo, 0.0) + float(v)
@@ -1512,7 +1522,7 @@ def pos_store_block(site_sink, existing=None):
     return out
 
 
-def patch_offtake_new_months(offtake, chain_month, zsm):
+def patch_offtake_new_months(offtake, chain_month, zsm, brand_month=None):
     """Merge chain-month / (zone,state)-month NSV aggregates (from
     load_offtake_article_files) into an EXISTING offtake_block() output.
     For every FY tag chain_month's months touch (FY27 today, FY28 once
@@ -1522,7 +1532,12 @@ def patch_offtake_new_months(offtake, chain_month, zsm):
     value -- so re-running --offtake-patch with an accumulating --src folder
     (April, then April+May, then April+May+June, ...) is always idempotent
     and never double-counts a month twice. Does not touch any FY tag that
-    chain_month has no months for. Mutates and returns `offtake`."""
+    chain_month has no months for. Mutates and returns `offtake`.
+    brand_month (optional {brand: {month: NSV}}): fills every by_brand row's
+    tag value the same way. Applied only when the source covers every month
+    already in that FY (otherwise a partial sum would understate the brand
+    and break the brand total = chain total check), so by_brand never shows
+    a partial FY."""
     if not chain_month:
         return offtake
     if "fy_tags" not in offtake:
@@ -1593,6 +1608,20 @@ def patch_offtake_new_months(offtake, chain_month, zsm):
                 monthly_vals.append(existing_month_vals.get(mo, 0.0))
         offtake[f"months_{lo}"] = combined_months
         offtake[f"monthly_{lo}"] = monthly_vals
+        if brand_month:
+            if set(existing_months) <= set(new_months_of_tag):
+                _bidx = {b["name"]: b for b in offtake.setdefault("by_brand", [])}
+                for brand, bm in brand_month.items():
+                    bv = r2(sum(v for mo, v in bm.items() if mo in new_months_of_tag))
+                    brow = _bidx.get(brand)
+                    if brow is None:
+                        brow = {"name": brand}
+                        offtake["by_brand"].append(brow)
+                        _bidx[brand] = brow
+                    brow[lo] = bv
+            else:
+                print(f"  ! by_brand {tag}: source lacks months already in data.js "
+                      f"({sorted(set(existing_months) - set(new_months_of_tag))}); brand split not updated")
         offtake[f"total_{lo}"] = r2(sum(v or 0 for v in monthly_vals))
         for chain, months in chain_month.items():
             row = by_chain_idx.get(chain)
@@ -1675,6 +1704,8 @@ def patch_offtake_new_months(offtake, chain_month, zsm):
     last = offtake["fy_tags"][-1]
     offtake["by_chain"] = sorted(offtake["by_chain"], key=lambda d: -(d.get(last) or 0))
     offtake["by_zone"] = sorted(offtake["by_zone"], key=lambda d: -(d.get(last) or 0))
+    if offtake.get("by_brand"):
+        offtake["by_brand"] = sorted(offtake["by_brand"], key=lambda d: -(d.get(last) or 0))
     if "by_state" in offtake:
         offtake["by_state"] = sorted(offtake["by_state"], key=lambda d: -(d.get(last) or 0))
     offtake["n_chains"] = len(offtake["by_chain"])
@@ -7436,7 +7467,9 @@ def main():
         txt = outp.read_text()
         obj = json.loads(txt[txt.index("{"): txt.rstrip().rstrip(";").rindex("}") + 1])
         _site_sink = {}
-        chain_month, zsm = load_offtake_article_files(src, site_sink=_site_sink)
+        _brand_sink = {}
+        chain_month, zsm = load_offtake_article_files(src, site_sink=_site_sink,
+                                                      brand_sink=_brand_sink)
         if not chain_month:
             raise SystemExit(
                 f"No offtake extracts found in --src ({src}).\n"
@@ -7446,7 +7479,7 @@ def main():
         months_found = sorted({mo for mm in chain_month.values() for mo in mm},
                                key=lambda mo: (int(mo.split("-")[1]), _MON3_NUM[mo.split("-")[0]]))
         print(f"offtake source months found: {months_found}")
-        patched = patch_offtake_new_months(obj["offtake"], chain_month, zsm)
+        patched = patch_offtake_new_months(obj["offtake"], chain_month, zsm, _brand_sink)
         if _site_sink:
             patched["pos_stores"] = pos_store_block(_site_sink, patched.get("pos_stores"))
         obj["offtake"] = patched
