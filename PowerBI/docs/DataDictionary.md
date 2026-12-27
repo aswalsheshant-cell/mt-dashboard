@@ -4,6 +4,8 @@ These are the canonical column names used across the model. **Do not rename**
 the ones marked 🔒 — Power Query matches by name and renaming breaks refresh.
 Column → table → type → meaning.
 
+> Measures (not columns) are listed in `MeasureDictionary.md` / `MeasureDictionary.csv`, generated from the DAX files.
+
 ## Identity / time
 | Column | Type | Meaning |
 |---|---|---|

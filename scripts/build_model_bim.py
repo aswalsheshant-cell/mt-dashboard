@@ -969,12 +969,15 @@ def main():
         "measures": [],
     }
 
-    # Add all measures to _Measures table
+    # Add all measures to _Measures table. The description is the measure's
+    # meaning from the DAX comment (see scripts/measure_dictionary.py).
+    import measure_dictionary
+    descriptions = measure_dictionary.describe(measures)
     for m in measures:
         measures_table["measures"].append({
             "name": m["name"],
             "expression": m["expression"].split("\n"),
-            "description": f"Source: {m['source']}",
+            "description": descriptions[m["name"]],
         })
 
     tables.append(measures_table)
