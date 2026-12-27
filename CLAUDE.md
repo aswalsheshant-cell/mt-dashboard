@@ -268,6 +268,7 @@ See `PowerBI/docs/RefreshGuide.md`; fast one-time build via `PowerBI/QuickSetup/
 
 **ZERO GitHub Releases or Git Tags.** This dashboard deploys directly via GitHub Pages
 from the `main` branch. Merging to `main` is the **sole and final** production deployment step.
+`deploy-pages.yml` first waits (up to 15 min) for the merged PR's "Production Acceptance Gate" via `scripts/check_gate_before_deploy.py`, then re-runs `ci_validate_datajs.py`; a failed or missing gate blocks the publish. Manual `workflow_dispatch` has a `skip_gate_wait` input for emergency redeploys only.
 
 - Do **NOT** create, draft, prompt, or require GitHub Releases or git tags.
 - Do **NOT** ask the user to "create a release" or "tag a version."
