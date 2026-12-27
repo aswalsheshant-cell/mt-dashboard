@@ -175,6 +175,10 @@
         "# RENAME QUERY TO: Fact TDP Focus Articles",
         "# NOTE: Needs pRootFolder; reads SeedData\\Masters\\TDP_Focus_Articles.csv; no relationship; not TDP; measures in DAX 21."
       ],
+      "64_Dim_RAG_Threshold.pq": [
+        "# RENAME QUERY TO: Dim RAG Threshold",
+        "# NOTE: Needs pRootFolder; reads SeedData\\Masters\\RAG_Thresholds.csv (generated from config/analytics_config.json by scripts/build_rag_threshold_seed.py); no relationship."
+      ],
       "66_Q3_Chain_Target.pq": [
         "# RENAME QUERY TO: Q3 Chain Target",
         "# NOTE: Needs pRootFolder; reads SeedData\\Masters\\Q3_FY27_Chain_Target_Primary.csv; Primary basis, Rs lakh; no relationship (measures use TREATAS on Chain); measures in DAX 26."

@@ -2,9 +2,9 @@
   "generated": "2026-12-27",
   "basis": "Static map from the repo (model.bim, dashboard/*.html|js, config/data_source_registry.yml, Git, restricted_source_policy.yml).",
   "counts": {
-    "references": 133,
+    "references": 134,
     "missing_references": 0,
-    "files_in_use": 125,
+    "files_in_use": 126,
     "unpinned_header_layouts": 0,
     "orphan_files": 35
   },
@@ -309,6 +309,17 @@
       "exists": true,
       "files": [
         "PowerBI/SeedData/Masters/GST_Config.csv"
+      ],
+      "expected_empty": false,
+      "hard_coded_path": false
+    },
+    {
+      "used_by": "Power Query: Dim RAG Threshold",
+      "ref": "SeedData\\Masters\\RAG_Thresholds.csv",
+      "kind": "file",
+      "exists": true,
+      "files": [
+        "PowerBI/SeedData/Masters/RAG_Thresholds.csv"
       ],
       "expected_empty": false,
       "hard_coded_path": false
@@ -2089,6 +2100,17 @@
       "header_sig": "3a88b0eeb5"
     },
     {
+      "path": "PowerBI/SeedData/Masters/RAG_Thresholds.csv",
+      "tracked": true,
+      "ignored": false,
+      "restricted_class": null,
+      "used_by": [
+        "Power Query: Dim RAG Threshold"
+      ],
+      "columns": 6,
+      "header_sig": "1e79f95e06"
+    },
+    {
       "path": "PowerBI/SeedData/Masters/ShipToChannelMap.csv",
       "tracked": true,
       "ignored": false,
@@ -3742,6 +3764,19 @@
         ],
         "files": [
           "NielsenCompetitorMaster.csv"
+        ]
+      },
+      "1e79f95e06": {
+        "columns": [
+          "Metric",
+          "Green",
+          "Amber",
+          "Red",
+          "Lower_Is_Better",
+          "Unit"
+        ],
+        "files": [
+          "RAG_Thresholds.csv"
         ]
       },
       "25b2875d7f": {
