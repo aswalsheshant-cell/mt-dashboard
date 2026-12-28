@@ -7,11 +7,11 @@ Power BI's Advanced Editor holds exactly ONE query per paste. For each
 section below: New Blank Query > Home > Advanced Editor > paste that
 section's M code > OK > rename the query to the name shown > Close & Apply
 when done with all of them. Having ONE file open (this one) instead of
-51 separate files is the time-saving here.
+52 separate files is the time-saving here.
 
 
 ##############################################################################
-# STEP 01/51  --  SOURCE FILE: 00_Parameters.pq
+# STEP 01/52  --  SOURCE FILE: 00_Parameters.pq
 # RENAME QUERY TO: pRootFolder (Manage Parameters, NOT a Blank Query)
 # NOTE: Home > Transform data > Manage Parameters > New.
 ##############################################################################
@@ -47,7 +47,7 @@ when done with all of them. Having ONE file open (this one) instead of
 
 
 ##############################################################################
-# STEP 02/51  --  SOURCE FILE: 01_fnCombineFolder.pq
+# STEP 02/52  --  SOURCE FILE: 01_fnCombineFolder.pq
 # RENAME QUERY TO: fnCombineFolder
 # NOTE: Blank Query > Advanced Editor > paste > rename.
 ##############################################################################
@@ -139,7 +139,7 @@ in
 
 
 ##############################################################################
-# STEP 03/51  --  SOURCE FILE: 02_fnFYLabel.pq
+# STEP 03/52  --  SOURCE FILE: 02_fnFYLabel.pq
 # RENAME QUERY TO: fnFYLabel
 # NOTE: Add before Fact Offtake Sales; its FY Year is derived from MonthStart.
 ##############################################################################
@@ -173,7 +173,7 @@ in
 
 
 ##############################################################################
-# STEP 04/51  --  SOURCE FILE: 10_Fact_PrimarySales.pq
+# STEP 04/52  --  SOURCE FILE: 10_Fact_PrimarySales.pq
 # RENAME QUERY TO: Fact Primary Sales
 ##############################################################################
 // =====================================================================
@@ -246,7 +246,7 @@ in
 
 
 ##############################################################################
-# STEP 05/51  --  SOURCE FILE: 11_Fact_OfftakeSales.pq
+# STEP 05/52  --  SOURCE FILE: 11_Fact_OfftakeSales.pq
 # RENAME QUERY TO: Fact Offtake Sales
 ##############################################################################
 // =====================================================================
@@ -435,7 +435,7 @@ in
 
 
 ##############################################################################
-# STEP 06/51  --  SOURCE FILE: 12_Fact_PnL.pq
+# STEP 06/52  --  SOURCE FILE: 12_Fact_PnL.pq
 # RENAME QUERY TO: Fact P&L
 ##############################################################################
 // =====================================================================
@@ -465,7 +465,7 @@ in
 
 
 ##############################################################################
-# STEP 07/51  --  SOURCE FILE: 13_Fact_Nielsen.pq
+# STEP 07/52  --  SOURCE FILE: 13_Fact_Nielsen.pq
 # RENAME QUERY TO: Fact Nielsen Market Share
 ##############################################################################
 // =====================================================================
@@ -512,7 +512,7 @@ in
 
 
 ##############################################################################
-# STEP 08/51  --  SOURCE FILE: 14_Fact_TDP.pq
+# STEP 08/52  --  SOURCE FILE: 14_Fact_TDP.pq
 # RENAME QUERY TO: Fact TDP
 ##############################################################################
 // =====================================================================
@@ -568,7 +568,7 @@ in
 
 
 ##############################################################################
-# STEP 09/51  --  SOURCE FILE: 15_Fact_PrimaryShipTo.pq
+# STEP 09/52  --  SOURCE FILE: 15_Fact_PrimaryShipTo.pq
 # RENAME QUERY TO: Fact Primary ShipTo
 ##############################################################################
 // =====================================================================
@@ -713,7 +713,7 @@ in
 
 
 ##############################################################################
-# STEP 10/51  --  SOURCE FILE: 16_Fact_PrimaryArticle.pq
+# STEP 10/52  --  SOURCE FILE: 16_Fact_PrimaryArticle.pq
 # RENAME QUERY TO: Fact Primary Article
 ##############################################################################
 // =====================================================================
@@ -919,7 +919,7 @@ in
 
 
 ##############################################################################
-# STEP 11/51  --  SOURCE FILE: 20_Dim_Masters.pq
+# STEP 11/52  --  SOURCE FILE: 20_Dim_Masters.pq
 # RENAME QUERY TO: Chain Master, Brand Master, Category Master, Article Master, Zone State Master, Store Master, Nielsen Competitor Master
 # NOTE: SEVEN separate queries -- one per '---------- X Master ----------' block in the file below. Each block is its own complete `let...in` query; uncomment/copy ONE block at a time.
 ##############################################################################
@@ -979,7 +979,7 @@ in Typed
 
 
 ##############################################################################
-# STEP 12/51  --  SOURCE FILE: 21_ShipToMaster.pq
+# STEP 12/52  --  SOURCE FILE: 21_ShipToMaster.pq
 # RENAME QUERY TO: Ship-To Master
 ##############################################################################
 // =====================================================================
@@ -1003,7 +1003,7 @@ in
 
 
 ##############################################################################
-# STEP 13/51  --  SOURCE FILE: 22_CustomerCodeZoneMaster.pq
+# STEP 13/52  --  SOURCE FILE: 22_CustomerCodeZoneMaster.pq
 # RENAME QUERY TO: Customer Code Zone Master
 ##############################################################################
 // =====================================================================
@@ -1046,7 +1046,7 @@ in
 
 
 ##############################################################################
-# STEP 14/51  --  SOURCE FILE: 24_ChannelMap.pq
+# STEP 14/52  --  SOURCE FILE: 24_ChannelMap.pq
 # RENAME QUERY TO: Channel Map Store, Channel Map Chain
 # NOTE: TWO separate queries -- one per block in the file below.
 ##############################################################################
@@ -1083,7 +1083,7 @@ in
 
 
 ##############################################################################
-# STEP 15/51  --  SOURCE FILE: 30_AssumptionTable.pq
+# STEP 15/52  --  SOURCE FILE: 30_AssumptionTable.pq
 # RENAME QUERY TO: Assumption Table
 ##############################################################################
 // =====================================================================
@@ -1108,7 +1108,7 @@ in
 
 
 ##############################################################################
-# STEP 16/51  --  SOURCE FILE: 31_Targets.pq
+# STEP 16/52  --  SOURCE FILE: 31_Targets.pq
 # RENAME QUERY TO: Targets
 ##############################################################################
 // =====================================================================
@@ -1129,7 +1129,7 @@ in
 
 
 ##############################################################################
-# STEP 17/51  --  SOURCE FILE: 32_StoreSOMapping.pq
+# STEP 17/52  --  SOURCE FILE: 32_StoreSOMapping.pq
 # RENAME QUERY TO: Store-SO Mapping
 ##############################################################################
 // =====================================================================
@@ -1153,7 +1153,7 @@ in
 
 
 ##############################################################################
-# STEP 18/51  --  SOURCE FILE: 33_ForecastOverride.pq
+# STEP 18/52  --  SOURCE FILE: 33_ForecastOverride.pq
 # RENAME QUERY TO: Forecast Override
 ##############################################################################
 // =====================================================================
@@ -1178,7 +1178,7 @@ in
 
 
 ##############################################################################
-# STEP 19/51  --  SOURCE FILE: 34_PrimaryAllocationMap.pq
+# STEP 19/52  --  SOURCE FILE: 34_PrimaryAllocationMap.pq
 # RENAME QUERY TO: Primary Allocation Map
 ##############################################################################
 // =====================================================================
@@ -1213,7 +1213,7 @@ in
 
 
 ##############################################################################
-# STEP 20/51  --  SOURCE FILE: 35_PrimaryAllocationOverride.pq
+# STEP 20/52  --  SOURCE FILE: 35_PrimaryAllocationOverride.pq
 # RENAME QUERY TO: Primary Allocation Override
 ##############################################################################
 // =====================================================================
@@ -1236,7 +1236,7 @@ in
 
 
 ##############################################################################
-# STEP 21/51  --  SOURCE FILE: 36_SalesTeamMapping.pq
+# STEP 21/52  --  SOURCE FILE: 36_SalesTeamMapping.pq
 # RENAME QUERY TO: Sales Team Mapping
 ##############################################################################
 // =====================================================================
@@ -1270,7 +1270,7 @@ in
 
 
 ##############################################################################
-# STEP 22/51  --  SOURCE FILE: 37_GST_Rate_QC_Table.pq
+# STEP 22/52  --  SOURCE FILE: 37_GST_Rate_QC_Table.pq
 # RENAME QUERY TO: GST Rate QC Table
 ##############################################################################
 // =====================================================================
@@ -1320,7 +1320,7 @@ in
 
 
 ##############################################################################
-# STEP 23/51  --  SOURCE FILE: 38_GST_Config.pq
+# STEP 23/52  --  SOURCE FILE: 38_GST_Config.pq
 # RENAME QUERY TO: GST Config
 ##############################################################################
 // =====================================================================
@@ -1352,7 +1352,7 @@ in
 
 
 ##############################################################################
-# STEP 24/51  --  SOURCE FILE: 39_PL_Expense_Input.pq
+# STEP 24/52  --  SOURCE FILE: 39_PL_Expense_Input.pq
 # RENAME QUERY TO: PL Expense Input
 ##############################################################################
 // =====================================================================
@@ -1487,7 +1487,7 @@ in
 
 
 ##############################################################################
-# STEP 25/51  --  SOURCE FILE: 40_CustCode_Chain_Map.pq
+# STEP 25/52  --  SOURCE FILE: 40_CustCode_Chain_Map.pq
 # RENAME QUERY TO: CustCode Chain Map
 # NOTE: Add AFTER Fact Primary Article (query 16) -- depends on it.
 ##############################################################################
@@ -1519,7 +1519,7 @@ in
 
 
 ##############################################################################
-# STEP 26/51  --  SOURCE FILE: 41_DistContWeights.pq
+# STEP 26/52  --  SOURCE FILE: 41_DistContWeights.pq
 # RENAME QUERY TO: Dist Cont Weights
 ##############################################################################
 // =====================================================================
@@ -1877,7 +1877,7 @@ in
 
 
 ##############################################################################
-# STEP 27/51  --  SOURCE FILE: 42_PackSizeBuckets.pq
+# STEP 27/52  --  SOURCE FILE: 42_PackSizeBuckets.pq
 # RENAME QUERY TO: Pack Size Buckets
 # NOTE: Reads Fact Offtake Sales and Fact Primary Article -- add after both.
 ##############################################################################
@@ -1966,7 +1966,7 @@ in
 
 
 ##############################################################################
-# STEP 28/51  --  SOURCE FILE: 43_SecondarySalesEfficiency.pq
+# STEP 28/52  --  SOURCE FILE: 43_SecondarySalesEfficiency.pq
 # RENAME QUERY TO: Secondary Sales Efficiency
 # NOTE: Reads Fact Offtake Sales and Fact Primary Article -- add after both.
 ##############################################################################
@@ -2101,7 +2101,7 @@ in
 
 
 ##############################################################################
-# STEP 29/51  --  SOURCE FILE: 44_Fact_SecondarySales.pq
+# STEP 29/52  --  SOURCE FILE: 44_Fact_SecondarySales.pq
 # RENAME QUERY TO: Fact Secondary Sales
 ##############################################################################
 // =====================================================================
@@ -2206,7 +2206,7 @@ in
 
 
 ##############################################################################
-# STEP 30/51  --  SOURCE FILE: 45_Fact_ClaimMaster.pq
+# STEP 30/52  --  SOURCE FILE: 45_Fact_ClaimMaster.pq
 # RENAME QUERY TO: Fact Claim Master
 ##############################################################################
 // =====================================================================
@@ -2349,7 +2349,7 @@ in
 
 
 ##############################################################################
-# STEP 31/51  --  SOURCE FILE: 46_Dim_PromoCalendar.pq
+# STEP 31/52  --  SOURCE FILE: 46_Dim_PromoCalendar.pq
 # RENAME QUERY TO: Dim Promo Calendar
 # NOTE: Needs pRootFolder; reads RawDataFolders\Promo_Calendar\promo_mechanics_Sep_2026.csv (the promo period does not overlap the Apr-Aug sell-out months: ledger D12); promo measures are in DAX 15. Relationships: Date Table[MonthStart] to Fact Secondary TOT Hierarchy[MonthStart] (many to one), and Dim Promo Calendar[EAN Code] to Fact Secondary TOT Hierarchy[EAN] (many to many).
 ##############################################################################
@@ -2523,7 +2523,7 @@ in
 
 
 ##############################################################################
-# STEP 32/51  --  SOURCE FILE: 47_Fact_Nielsen_Pack.pq
+# STEP 32/52  --  SOURCE FILE: 47_Fact_Nielsen_Pack.pq
 # RENAME QUERY TO: Fact Nielsen Pack
 # NOTE: Needs fnCombineFolder. Pack presence measures in DAX 04 read this table.
 ##############################################################################
@@ -2565,7 +2565,7 @@ in
 
 
 ##############################################################################
-# STEP 33/51  --  SOURCE FILE: 48_Nielsen_Deck_StateExposure.pq
+# STEP 33/52  --  SOURCE FILE: 48_Nielsen_Deck_StateExposure.pq
 # RENAME QUERY TO: Nielsen Deck State Exposure
 # NOTE: Seed table typed from the review deck; not a Nielsen workbook cut.
 ##############################################################################
@@ -2594,7 +2594,7 @@ in
 
 
 ##############################################################################
-# STEP 34/51  --  SOURCE FILE: 49_Store_City_Master.pq
+# STEP 34/52  --  SOURCE FILE: 49_Store_City_Master.pq
 # RENAME QUERY TO: Store City Master
 # NOTE: Seed table; add Store Key as a calculated column on Fact Offtake Sales and relate it (see the header comment).
 ##############################################################################
@@ -2634,7 +2634,7 @@ in
 
 
 ##############################################################################
-# STEP 35/51  --  SOURCE FILE: 50_Visit_City_List.pq
+# STEP 35/52  --  SOURCE FILE: 50_Visit_City_List.pq
 # RENAME QUERY TO: Visit City List
 # NOTE: Seed table, one row per corporate-visit city.
 ##############################################################################
@@ -2657,7 +2657,7 @@ in
 
 
 ##############################################################################
-# STEP 36/51  --  SOURCE FILE: 51_Fact_Nielsen_Pack_Brand.pq
+# STEP 36/52  --  SOURCE FILE: 51_Fact_Nielsen_Pack_Brand.pq
 # RENAME QUERY TO: Fact Nielsen Pack Brand
 # NOTE: Needs fnCombineFolder; pack-wise brand measures in DAX 04 read this table.
 ##############################################################################
@@ -2687,7 +2687,7 @@ in
 
 
 ##############################################################################
-# STEP 37/51  --  SOURCE FILE: 52_Store_Universe_Overrides.pq
+# STEP 37/52  --  SOURCE FILE: 52_Store_Universe_Overrides.pq
 # RENAME QUERY TO: Store Universe Overrides
 # NOTE: Seed table; same file feeds dashboard/store_universe.js.
 ##############################################################################
@@ -2712,7 +2712,7 @@ in
 
 
 ##############################################################################
-# STEP 38/51  --  SOURCE FILE: 53_Fact_Account_Category.pq
+# STEP 38/52  --  SOURCE FILE: 53_Fact_Account_Category.pq
 # RENAME QUERY TO: Fact Account Category
 # NOTE: Seed table from SeedData\Account; account-share measures are in DAX 17.
 ##############################################################################
@@ -2754,7 +2754,7 @@ in
 
 
 ##############################################################################
-# STEP 39/51  --  SOURCE FILE: 54_Fact_Account_Category_Geo.pq
+# STEP 39/52  --  SOURCE FILE: 54_Fact_Account_Category_Geo.pq
 # RENAME QUERY TO: Fact Account Category Geo
 # NOTE: Seed table from SeedData\Account; account-share measures are in DAX 17.
 ##############################################################################
@@ -2798,7 +2798,7 @@ in
 
 
 ##############################################################################
-# STEP 40/51  --  SOURCE FILE: 55_Fact_Account_Assortment.pq
+# STEP 40/52  --  SOURCE FILE: 55_Fact_Account_Assortment.pq
 # RENAME QUERY TO: Fact Account Assortment
 # NOTE: Seed table from SeedData\Account; account-share measures are in DAX 17.
 ##############################################################################
@@ -2836,7 +2836,7 @@ in
 
 
 ##############################################################################
-# STEP 41/51  --  SOURCE FILE: 56_Store_Key_Alias.pq
+# STEP 41/52  --  SOURCE FILE: 56_Store_Key_Alias.pq
 # RENAME QUERY TO: Store Key Alias
 # NOTE: Lookup for stores listed under more than one code; the Match Key formula for the fact is in the query header.
 ##############################################################################
@@ -2865,7 +2865,7 @@ in
 
 
 ##############################################################################
-# STEP 42/51  --  SOURCE FILE: 57_Fact_Nielsen_Brand_Cut.pq
+# STEP 42/52  --  SOURCE FILE: 57_Fact_Nielsen_Brand_Cut.pq
 # RENAME QUERY TO: Fact Nielsen Brand Cut
 # NOTE: Needs fnCombineFolder; copy SeedData\Nielsen\Nielsen_Brand_Cut_Monthly into RawDataFolders\Nielsen_Brand_Cut_Monthly; measures in DAX 18.
 ##############################################################################
@@ -2898,7 +2898,7 @@ in
 
 
 ##############################################################################
-# STEP 43/51  --  SOURCE FILE: 58_Fact_Store_Type.pq
+# STEP 43/52  --  SOURCE FILE: 58_Fact_Store_Type.pq
 # RENAME QUERY TO: Fact Store Type
 # NOTE: Needs pRootFolder; copy SeedData\Store_Cuts into RawDataFolders\Store_Cuts; measures in DAX 20.
 ##############################################################################
@@ -2924,7 +2924,7 @@ in
 
 
 ##############################################################################
-# STEP 44/51  --  SOURCE FILE: 59_Fact_Pack_Size.pq
+# STEP 44/52  --  SOURCE FILE: 59_Fact_Pack_Size.pq
 # RENAME QUERY TO: Fact Pack Size
 # NOTE: Needs pRootFolder; same Store_Cuts folder; relate MonthStart to Date Table; measures in DAX 20.
 ##############################################################################
@@ -2955,7 +2955,7 @@ in
 
 
 ##############################################################################
-# STEP 45/51  --  SOURCE FILE: 60_Fact_Sales_Cuts.pq
+# STEP 45/52  --  SOURCE FILE: 60_Fact_Sales_Cuts.pq
 # RENAME QUERY TO: Fact Sales Cuts
 # NOTE: Needs pRootFolder; same Store_Cuts folder (sales_cuts_fy27.csv); relate MonthStart to Date Table; measures in DAX 20.
 ##############################################################################
@@ -2987,7 +2987,7 @@ in
 
 
 ##############################################################################
-# STEP 46/51  --  SOURCE FILE: 61_Fact_Inhouse_Distribution.pq
+# STEP 46/52  --  SOURCE FILE: 61_Fact_Inhouse_Distribution.pq
 # RENAME QUERY TO: Fact Inhouse Distribution
 # NOTE: Needs pRootFolder; same Store_Cuts folder (inhouse_distribution_fy27.csv); filter Level on every visual; not TDP; measures in DAX 20.
 ##############################################################################
@@ -3020,7 +3020,7 @@ in
 
 
 ##############################################################################
-# STEP 47/51  --  SOURCE FILE: 62_Fact_Secondary_TOT_Hierarchy.pq
+# STEP 47/52  --  SOURCE FILE: 62_Fact_Secondary_TOT_Hierarchy.pq
 # RENAME QUERY TO: Fact Secondary TOT Hierarchy
 ##############################################################################
 // =====================================================================
@@ -3089,7 +3089,7 @@ in
 
 
 ##############################################################################
-# STEP 48/51  --  SOURCE FILE: 63_Fact_TDP_Focus.pq
+# STEP 48/52  --  SOURCE FILE: 63_Fact_TDP_Focus.pq
 # RENAME QUERY TO: Fact TDP Focus Articles
 # NOTE: Needs pRootFolder; reads SeedData\Masters\TDP_Focus_Articles.csv; no relationship; not TDP; measures in DAX 21.
 ##############################################################################
@@ -3123,7 +3123,7 @@ in
 
 
 ##############################################################################
-# STEP 49/51  --  SOURCE FILE: 64_Dim_RAG_Threshold.pq
+# STEP 49/52  --  SOURCE FILE: 64_Dim_RAG_Threshold.pq
 # RENAME QUERY TO: Dim RAG Threshold
 # NOTE: Needs pRootFolder; reads SeedData\Masters\RAG_Thresholds.csv (generated from config/analytics_config.json by scripts/build_rag_threshold_seed.py); no relationship.
 ##############################################################################
@@ -3157,7 +3157,7 @@ in
 
 
 ##############################################################################
-# STEP 50/51  --  SOURCE FILE: 65_NPD_Article_Chain.pq
+# STEP 50/52  --  SOURCE FILE: 65_NPD_Article_Chain.pq
 # RENAME QUERY TO: NPD Article Chain
 # NOTE: Needs pRootFolder; reads SeedData\Masters\NPD_Article_Chain.csv (rebuild with scripts/build_npd_seed.py); counts only, no NSV; no relationship; measures in DAX 25.
 ##############################################################################
@@ -3185,7 +3185,7 @@ in
 
 
 ##############################################################################
-# STEP 51/51  --  SOURCE FILE: 66_Q3_Chain_Target.pq
+# STEP 51/52  --  SOURCE FILE: 66_Q3_Chain_Target.pq
 # RENAME QUERY TO: Q3 Chain Target
 # NOTE: Needs pRootFolder; reads SeedData\Masters\Q3_FY27_Chain_Target_Primary.csv; Primary basis, Rs lakh; no relationship (measures use TREATAS on Chain); measures in DAX 26.
 ##############################################################################
@@ -3215,3 +3215,41 @@ let
         if _ = "V Mart" then "V-Mart" else if _ = "Wh Smith" then "WH-Smith" else if _ = "Rmt" then "Sancus (RMT)" else _, type text}})
 in
     Aligned
+
+
+
+##############################################################################
+# STEP 52/52  --  SOURCE FILE: 67_Exception_Rules.pq
+# RENAME QUERY TO: Exception Rules
+# NOTE: Needs pRootFolder; reads SeedData\Masters\Exception_Rules.csv (owner, action and due are filled in by the business); no relationship.
+##############################################################################
+// =====================================================================
+// QUERY: Exception Rules
+// Source: SeedData\Masters\Exception_Rules.csv  (repo-relative to pRootFolder)
+// Role: the list of exception rules (rule, metric, measure, owner, action, due, status). The numbers that decide
+// a breach are NOT here: they come from 'Dim RAG Threshold' (PowerQuery/64). This table says who owns a rule and
+// what to do; DAX/27_Exception_Measures.dax says whether it is breached right now.
+// Owner, Action and Due Days are filled in by the business. "TBD (human)" means nobody has been named yet.
+// Status: READY = threshold and measure exist and the rule is counted; anything else is listed but not counted.
+// Kept DISCONNECTED (no modelled relationship).
+// =====================================================================
+let
+    Source = Csv.Document(
+        File.Contents(pRootFolder & "\SeedData\Masters\Exception_Rules.csv"),
+        [Delimiter=",", Columns=10, Encoding=65001, QuoteStyle=QuoteStyle.Csv]
+    ),
+    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    Typed = Table.TransformColumnTypes(Promoted, {
+        {"Rule ID", type text},
+        {"Rule Name", type text},
+        {"Metric Key", type text},
+        {"Measure", type text},
+        {"Trigger", type text},
+        {"Owner", type text},
+        {"Action", type text},
+        {"Due Days", Int64.Type},
+        {"Status", type text},
+        {"Note", type text}
+    }, "en-US")
+in
+    Typed

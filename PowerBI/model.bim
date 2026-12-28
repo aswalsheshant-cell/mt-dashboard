@@ -3160,6 +3160,102 @@
         ]
       },
       {
+        "name": "Exception Rules",
+        "columns": [
+          {
+            "name": "Rule ID",
+            "dataType": "string",
+            "sourceColumn": "Rule ID"
+          },
+          {
+            "name": "Rule Name",
+            "dataType": "string",
+            "sourceColumn": "Rule Name"
+          },
+          {
+            "name": "Metric Key",
+            "dataType": "string",
+            "sourceColumn": "Metric Key"
+          },
+          {
+            "name": "Measure",
+            "dataType": "string",
+            "sourceColumn": "Measure"
+          },
+          {
+            "name": "Trigger",
+            "dataType": "string",
+            "sourceColumn": "Trigger"
+          },
+          {
+            "name": "Owner",
+            "dataType": "string",
+            "sourceColumn": "Owner"
+          },
+          {
+            "name": "Action",
+            "dataType": "string",
+            "sourceColumn": "Action"
+          },
+          {
+            "name": "Due Days",
+            "dataType": "int64",
+            "sourceColumn": "Due Days"
+          },
+          {
+            "name": "Status",
+            "dataType": "string",
+            "sourceColumn": "Status"
+          },
+          {
+            "name": "Note",
+            "dataType": "string",
+            "sourceColumn": "Note"
+          }
+        ],
+        "measures": [],
+        "partitions": [
+          {
+            "name": "Exception Rules",
+            "source": {
+              "type": "m",
+              "expression": [
+                "// =====================================================================",
+                "// QUERY: Exception Rules",
+                "// Source: SeedData\\Masters\\Exception_Rules.csv  (repo-relative to pRootFolder)",
+                "// Role: the list of exception rules (rule, metric, measure, owner, action, due, status). The numbers that decide",
+                "// a breach are NOT here: they come from 'Dim RAG Threshold' (PowerQuery/64). This table says who owns a rule and",
+                "// what to do; DAX/27_Exception_Measures.dax says whether it is breached right now.",
+                "// Owner, Action and Due Days are filled in by the business. \"TBD (human)\" means nobody has been named yet.",
+                "// Status: READY = threshold and measure exist and the rule is counted; anything else is listed but not counted.",
+                "// Kept DISCONNECTED (no modelled relationship).",
+                "// =====================================================================",
+                "let",
+                "    Source = Csv.Document(",
+                "        File.Contents(pRootFolder & \"\\SeedData\\Masters\\Exception_Rules.csv\"),",
+                "        [Delimiter=\",\", Columns=10, Encoding=65001, QuoteStyle=QuoteStyle.Csv]",
+                "    ),",
+                "    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),",
+                "    Typed = Table.TransformColumnTypes(Promoted, {",
+                "        {\"Rule ID\", type text},",
+                "        {\"Rule Name\", type text},",
+                "        {\"Metric Key\", type text},",
+                "        {\"Measure\", type text},",
+                "        {\"Trigger\", type text},",
+                "        {\"Owner\", type text},",
+                "        {\"Action\", type text},",
+                "        {\"Due Days\", Int64.Type},",
+                "        {\"Status\", type text},",
+                "        {\"Note\", type text}",
+                "    }, \"en-US\")",
+                "in",
+                "    Typed"
+              ]
+            }
+          }
+        ]
+      },
+      {
         "name": "PL Expense Input",
         "columns": [
           {
@@ -12327,6 +12423,106 @@
               ")"
             ],
             "description": "Returns a label or flag based on conditions in the formula. (meaning not yet documented) Pages: 3. Source: 26_Q3_Target_Measures.dax"
+          },
+          {
+            "name": "Exception Flag Achievement",
+            "expression": [
+              "VAR _v = [Achievement %]",
+              "VAR _amber = [RAG Achievement Amber]",
+              "RETURN",
+              "    IF ( ISBLANK ( _v ) || ISBLANK ( _amber ), BLANK (), IF ( _v < _amber, 1, 0 ) )",
+              "",
+              "// MoM Growth % is below the amber boundary (the red band)."
+            ],
+            "description": "Achievement % is below the amber boundary (the red band). Source: 27_Exception_Measures.dax"
+          },
+          {
+            "name": "Exception Flag Growth",
+            "expression": [
+              "VAR _v = [MoM Growth %]",
+              "VAR _amber = [RAG Growth Amber]",
+              "RETURN",
+              "    IF ( ISBLANK ( _v ) || ISBLANK ( _amber ), BLANK (), IF ( _v < _amber, 1, 0 ) )",
+              "",
+              "// Required run rate divided by current run rate is above the amber bound, which means At Risk or Critical."
+            ],
+            "description": "MoM Growth % is below the amber boundary (the red band). Source: 27_Exception_Measures.dax"
+          },
+          {
+            "name": "Exception Flag Run Rate",
+            "expression": [
+              "VAR _cur = [Current Run Rate]",
+              "VAR _ratio = DIVIDE ( [Required Run Rate], _cur )",
+              "VAR _amber = [RAG Run Rate Amber]",
+              "RETURN",
+              "    IF ( ISBLANK ( _cur ) || _cur = 0 || ISBLANK ( _ratio ) || ISBLANK ( _amber ), BLANK (), IF ( _ratio > _amber, 1, 0 ) )",
+              "",
+              "// The flag for the rule in context (one row of the Exception Rules table). BLANK when the rule is not READY."
+            ],
+            "description": "Required run rate divided by current run rate is above the amber bound, which means At Risk or Critical. Source: 27_Exception_Measures.dax"
+          },
+          {
+            "name": "Exception Rule Flag",
+            "expression": [
+              "VAR _id = SELECTEDVALUE ( 'Exception Rules'[Rule ID] )",
+              "VAR _status = SELECTEDVALUE ( 'Exception Rules'[Status] )",
+              "RETURN",
+              "    IF (",
+              "        _status <> \"READY\",",
+              "        BLANK (),",
+              "        SWITCH (",
+              "            _id,",
+              "            \"EX01\", [Exception Flag Achievement],",
+              "            \"EX02\", [Exception Flag Growth],",
+              "            \"EX03\", [Exception Flag Run Rate],",
+              "            BLANK ()",
+              "        )",
+              "    )",
+              "",
+              "// How many READY rules are breached for the current selection (whole business, or one chain / brand in a table)."
+            ],
+            "description": "The flag for the rule in context (one row of the Exception Rules table). BLANK when the rule is not READY. Source: 27_Exception_Measures.dax"
+          },
+          {
+            "name": "Exceptions Open",
+            "expression": [
+              "SUMX ( 'Exception Rules', COALESCE ( [Exception Rule Flag], 0 ) )",
+              "",
+              "// Rules that could not be judged for the current selection: not READY, no actuals or no threshold. Read this next to Exceptions Open so a 0 cannot hide missing data."
+            ],
+            "description": "How many READY rules are breached for the current selection (whole business, or one chain / brand in a table). Source: 27_Exception_Measures.dax"
+          },
+          {
+            "name": "Exceptions Not Judged",
+            "expression": [
+              "SUMX ( 'Exception Rules', IF ( ISBLANK ( [Exception Rule Flag] ), 1, 0 ) )",
+              "",
+              "// Open exceptions whose rule has no owner yet (owner blank or TBD (human))."
+            ],
+            "description": "Rules that could not be judged for the current selection: not READY, no actuals or no threshold. Read this next to Exceptions Open so a 0 cannot hide missing data. Source: 27_Exception_Measures.dax"
+          },
+          {
+            "name": "Exceptions Open Without Owner",
+            "expression": [
+              "SUMX (",
+              "    FILTER ( 'Exception Rules', ISBLANK ( 'Exception Rules'[Owner] ) || 'Exception Rules'[Owner] = \"TBD (human)\" ),",
+              "    COALESCE ( [Exception Rule Flag], 0 )",
+              ")",
+              "",
+              "// One line for a card: how many are open, how many have no owner, how many rules were not judged."
+            ],
+            "description": "Open exceptions whose rule has no owner yet (owner blank or TBD (human)). Source: 27_Exception_Measures.dax"
+          },
+          {
+            "name": "Exceptions Summary",
+            "expression": [
+              "IF (",
+              "    COUNTROWS ( 'Exception Rules' ) = 0,",
+              "    \"No exception rules loaded\",",
+              "    [Exceptions Open] & \" open (\" & [Exceptions Open Without Owner] & \" without an owner); \" & [Exceptions Not Judged] & \" rule(s) not judged\"",
+              ")"
+            ],
+            "description": "One line for a card: how many are open, how many have no owner, how many rules were not judged. Source: 27_Exception_Measures.dax"
           }
         ]
       },
