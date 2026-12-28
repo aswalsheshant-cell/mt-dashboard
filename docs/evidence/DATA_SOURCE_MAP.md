@@ -2,7 +2,7 @@
 
 Rebuilt by `scripts/audit_data_source_map.py`. Static map from the repo (model.bim, dashboard/*.html|js, config/data_source_registry.yml, Git, restricted_source_policy.yml).
 
-Generated 2026-12-27. References: 138. Missing: 0. Files in use: 130. Folders with more than one column layout: 13. Unpinned layouts: 0. Unreferenced files: 35.
+Generated 2026-12-28. References: 138. Missing: 0. Files in use: 130. Folders with more than one column layout: 13. Unpinned layouts: 0. Unreferenced files: 35.
 
 ## Missing references
 
@@ -294,7 +294,7 @@ Each layout below is accepted and pinned in `config/data_header_pins.json`. A fi
 | `PowerBI/SeedData/Masters/ChannelMap_Chain.csv` | yes | - | Power Query: Channel Map Chain |
 | `PowerBI/SeedData/Masters/ChannelMap_Store.csv` | yes | - | Power Query: Channel Map Store |
 | `PowerBI/SeedData/Masters/EAN_Product_Master.csv` | yes | - | Registry: ean_product_master |
-| `PowerBI/SeedData/Masters/Exception_Rules.csv` | no | - | Power Query: Exception Rules |
+| `PowerBI/SeedData/Masters/Exception_Rules.csv` | yes | - | Power Query: Exception Rules |
 | `PowerBI/SeedData/Masters/ForecastOverride.csv` | yes | - | Power Query: Forecast Override |
 | `PowerBI/SeedData/Masters/GST_Config.csv` | yes | - | Power Query: GST Config |
 | `PowerBI/SeedData/Masters/GST_Rate_QC_Table.csv` | yes | - | Power Query: GST Rate QC Table |
