@@ -194,6 +194,10 @@
       "columns": 9,
       "example": "DistAllocationGovernance_FlaggedRows.csv"
     },
+    "3f906412bc": {
+      "columns": 5,
+      "example": "Chain_Primary_MoM_Control_Apr25_Sep26.csv"
+    },
     "42a258a350": {
       "columns": 11,
       "example": "Store_SO_Mapping.csv"
@@ -232,11 +236,15 @@
     },
     "d0d4430ab1": {
       "columns": 5,
-      "example": "ChainWisePrimarySale_Dump_Snapshot.csv"
+      "example": "ChainWisePrimarySale_Dump_Additions.csv"
     },
     "e4b5483b33": {
       "columns": 11,
       "example": "EanAffinity_ResidualProposal.csv"
+    },
+    "f1c9102c7b": {
+      "columns": 4,
+      "example": "ShipTo_Family_Aliases.csv"
     }
   },
   "PowerBI/SeedData/Masters": {
@@ -252,6 +260,10 @@
       "columns": 4,
       "example": "NielsenCompetitorMaster.csv"
     },
+    "1e79f95e06": {
+      "columns": 6,
+      "example": "RAG_Thresholds.csv"
+    },
     "25b2875d7f": {
       "columns": 8,
       "example": "NPI_List.csv"
@@ -259,6 +271,10 @@
     "25e70e0b67": {
       "columns": 7,
       "example": "Store_Universe_Overrides.csv"
+    },
+    "3a88b0eeb5": {
+      "columns": 10,
+      "example": "Q3_FY27_Chain_Target_Primary.csv"
     },
     "3edce78ea2": {
       "columns": 8,
@@ -347,6 +363,10 @@
     "c5f9ee47ca": {
       "columns": 6,
       "example": "ShipToMaster.csv"
+    },
+    "c7e41af655": {
+      "columns": 8,
+      "example": "NPD_Article_Chain.csv"
     },
     "d1601b6772": {
       "columns": 3,

@@ -23,6 +23,7 @@ Usage:
         --out ../dashboard/data.js
 """
 from __future__ import annotations
+import os
 import sys
 import argparse, copy, csv, io, json, re, math, datetime, tempfile, shutil
 from pathlib import Path
@@ -390,7 +391,7 @@ CHAIN_ALIASES = [
     ("Carrefour",         ["carrefour", "hypermax city private limited"]),
     ("Apna Klub",         ["apna klub", "octopolis technologies pvt ltd"]),
     # Owner-confirmed 2026-10-11: the primary label "Dabur New U" is the H&B chain.
-    ("H&B",               ["h&b", "dabur new u"]),
+    ("H&B",               ["h&b", "dabur new u", "dabur new"]),   # owner 2026-10-18: "Dabur New" = H&B
 ]
 _ALIAS_LOOKUP = {}
 for canon, al in CHAIN_ALIASES:
@@ -1567,6 +1568,53 @@ def apply_chain_renames(offtake):
     return offtake
 
 
+EXPLORATORY_TRACKER = Path(__file__).resolve().parent.parent / "config" / "offtake_chain_tracker.json"
+
+
+def _add_exploratory_offtake(offtake, chain_month, all_months):
+    """Exploratory estimate for chains that have NOT reported the latest month yet.
+
+    A chain is pending when it sold in the three months before the latest month but has no rows in the latest month. Its
+    exploratory figure = average of those three months (the chain's own last-3-month average). It is kept in
+    offtake.exploratory_fy27 and is NEVER added to monthly_/total_/by_chain: actuals stay actuals. Re-run on every patch,
+    so the block follows the latest month automatically (Oct, Nov ...). Optional chain status comes from
+    config/offtake_chain_tracker.json ({"month": "Sep-26", "status": {chain: text}}), shown only for that month."""
+    offtake.pop("exploratory_fy27", None)
+    if len(all_months) < 2 or not chain_month:
+        return
+    latest = all_months[-1]
+    window = all_months[-4:-1]
+    status = {}
+    try:
+        tj = json.loads(EXPLORATORY_TRACKER.read_text(encoding="utf-8"))
+        if tj.get("month") == latest:
+            status = tj.get("status") or {}
+    except (OSError, ValueError):
+        pass
+    rows = []
+    for chain, months in chain_month.items():
+        if months.get(latest, 0.0) > 0:
+            continue
+        vals = [months.get(m, 0.0) for m in window]
+        avg = sum(vals) / len(window)
+        if avg <= 0:
+            continue
+        rows.append({"name": chain, "l3m": [r2(v) for v in vals], "l3m_avg": r2(avg), "estimate": r2(avg),
+                     "tracker_status": status.get(chain, "Not on tracker")})
+    if not rows:
+        return
+    rows.sort(key=lambda r: -r["estimate"])
+    actual = r2(sum(mm.get(latest, 0.0) for mm in chain_month.values()))
+    est = r2(sum(r["estimate"] for r in rows))
+    offtake["exploratory_fy27"] = {
+        "month": latest, "window": window, "pending_chains": len(rows), "estimate_total": est,
+        "actual_month_total": actual, "actual_plus_estimate": r2(actual + est), "rows": rows,
+        "basis": ("EXPLORATORY, not actuals: for each chain with no rows in " + latest + ", the average of its " + str(len(window)) +
+                  " months before (" + ", ".join(window) + "). Chains that did not sell in a window month count as 0 in that month. "
+                  "Not included in any total, trend or YoY on the dashboard."),
+    }
+
+
 def patch_offtake_new_months(offtake, chain_month, zsm):
     """Merge chain-month / (zone,state)-month NSV aggregates (from
     load_offtake_article_files) into an EXISTING offtake_block() output.
@@ -1650,6 +1698,14 @@ def patch_offtake_new_months(offtake, chain_month, zsm):
         offtake[f"months_{lo}"] = combined_months
         offtake[f"monthly_{lo}"] = monthly_vals
         offtake[f"total_{lo}"] = r2(sum(v or 0 for v in monthly_vals))
+        # chain x month NSV for the months in this source, so the Primary-vs-Offtake gap can be cut to the months
+        # Primary has (a month that has only Offtake must not be compared with a Primary total that lacks it).
+        _cm = offtake.get(f"chain_month_{lo}") or {}
+        for chain, months in chain_month.items():
+            for mo, v in months.items():
+                if mo in new_months_of_tag:
+                    _cm.setdefault(chain, {})[mo] = r2(v)
+        offtake[f"chain_month_{lo}"] = _cm
         for chain, months in chain_month.items():
             row = by_chain_idx.get(chain)
             if row is None:
@@ -1784,6 +1840,7 @@ def patch_offtake_new_months(offtake, chain_month, zsm):
                     series.append(r2(zone_shares.get(zone, 0.0) * (mo_total or 0.0)))
             zone_monthly_series[zone] = series
         offtake[f"zone_monthly_{lo}"] = zone_monthly_series
+    _add_exploratory_offtake(offtake, chain_month, all_months)
     return offtake
 
 # --------------------------------------------------------------------------
@@ -2980,7 +3037,18 @@ def _build_custcode_chain_lookup(df):
     result = sub.groupby("_CustCode")["_Chain"].agg(_most_common)
     return result[result.notna()].to_dict()
 
-def primary_offtake_gap_block(primary, offtake, fyx_primary):
+def _offtake_chain_over_months(offtake, months, fy="fy27"):
+    """Offtake NSV per chain for FY `fy` (lower-case tag, default 'fy27') over exactly `months` (the months Primary has),
+    from offtake.chain_month_<fy>. Falls back to the chain's whole-FY value when chain x month is absent or does not
+    cover every month asked for. Never reads another FY's series."""
+    cm = offtake.get("chain_month_" + fy) or {}
+    if cm and all(any(m in v for v in cm.values()) for m in months):
+        out = {c: r2(sum(v.get(m, 0.0) for m in months)) for c, v in cm.items()}
+        return {c: v for c, v in out.items() if v}
+    return {c["name"]: c[fy] for c in offtake.get("by_chain", []) if c.get(fy)}
+
+
+def primary_offtake_gap_block(primary, offtake, fyx_all):
     """Primary-vs-Offtake gap analysis, computed only over grains and periods
     where both measures genuinely exist and are comparable -- never a
     fabricated relationship. Two windows:
@@ -2988,13 +3056,17 @@ def primary_offtake_gap_block(primary, offtake, fyx_primary):
       fy26: primary.monthly_fy26 (12 real months, primary.by_channel shows
             EB2B/SIS are both 0 for FY26 -- a clean, fully MT-channel-scoped
             comparison) vs offtake.monthly_fy26 / offtake.total_fy26.
-      fy27: fyx_primary.monthly_canon (Apr-Aug'26 so far) vs
-            offtake.monthly_fy27 -- flagged NOT_FULLY_COMPARABLE because
-            fyx_primary's total still includes EB2B/SIS (~5.2% of FY27
-            Primary per by_channel), which Offtake (chain POS, MT-only by
-            construction) does not carry. Shown anyway, with the caveat
-            attached, rather than withheld -- the gap is still directionally
-            informative, it just isn't a pure like-for-like ratio.
+      fyNN (one window for EVERY FY in fyx_all, keyed 'FY27', 'FY28', ...):
+            fyx_all[FYNN].monthly_canon (Apr-Aug'26 so far for FY27) vs
+            offtake.monthly_fyNN -- flagged NOT_FULLY_COMPARABLE because
+            that FY's article-level Primary total still includes EB2B/SIS
+            (share computed from its by_channel), which Offtake (chain POS,
+            MT-only by construction) does not carry. Shown anyway, with the
+            caveat attached, rather than withheld -- the gap is still
+            directionally informative, it just isn't a pure like-for-like
+            ratio. Derived from the data (THE ONE FY RULE): FY28 gets its own
+            window the moment its article-level Primary and Offtake arrive,
+            and the existing FY27 window is unchanged when it does.
 
     By-chain gap is split into three groups rather than one blended list,
     because Primary and Offtake do not cover the same 21/35-chain universe
@@ -3057,22 +3129,39 @@ def primary_offtake_gap_block(primary, offtake, fyx_primary):
                 {c["name"]: c["fy26"] for c in offtake.get("by_chain", []) if c.get("fy26")}),
         }
 
-    fy27 = None
-    if fyx_primary and fyx_primary.get("monthly_canon") and offtake.get("monthly_fy27"):
-        fy27 = {
-            "by_month": _by_month(
-                fyx_primary["months_canon"], fyx_primary["monthly_canon"],
-                offtake["months_fy27"], offtake["monthly_fy27"],
-                "NOT_FULLY_COMPARABLE: FY27 Primary total still includes EB2B/SIS "
-                "(~5.2% of FY27 Primary per fyx_primary.by_channel); Offtake is "
-                "MT-only by construction. Shown for trend direction, not as a "
-                "precise like-for-like ratio."),
-            "by_chain": _by_chain(
-                {c["name"]: c["nsv"] for c in fyx_primary.get("by_chain", [])},
-                {c["name"]: c["fy27"] for c in offtake.get("by_chain", []) if c.get("fy27")}),
-        }
+    def _non_mt_share_pct(fyx):
+        """% of this FY's article-level Primary that is non-MT (EB2B/SIS), from its
+        by_channel list; None when it cannot be derived (never a typed number)."""
+        rows = fyx.get("by_channel") or []
+        tot = sum((r.get("nsv") or 0) for r in rows)
+        non = sum((r.get("nsv") or 0) for r in rows if str(r.get("name") or "").upper() != "MT")
+        return round(100.0 * non / tot, 1) if tot and non > 0 else None
 
-    return {"fy26": fy26, "fy27": fy27,
+    # One window per FY that has article-level Primary (fyx_all, keyed 'FY27',
+    # 'FY28', ...) AND Offtake monthly data -- no hardcoded FY27.
+    fyx_windows = {}
+    for tag in sorted(fyx_all or {}):
+        fyx = fyx_all[tag]
+        k = tag.lower()
+        if fyx and fyx.get("monthly_canon") and offtake.get(f"monthly_{k}"):
+            share = _non_mt_share_pct(fyx)
+            shown = f" (~{share:.1f}% of {tag} Primary per fyx_primary.by_channel)" if share is not None else ""
+            fyx_windows[k] = {
+                "by_month": _by_month(
+                    fyx["months_canon"], fyx["monthly_canon"],
+                    offtake[f"months_{k}"], offtake[f"monthly_{k}"],
+                    f"NOT_FULLY_COMPARABLE: {tag} Primary total still includes EB2B/SIS"
+                    f"{shown}; Offtake is "
+                    "MT-only by construction. Shown for trend direction, not as a "
+                    "precise like-for-like ratio."),
+                "by_chain": _by_chain(
+                    {c["name"]: c["nsv"] for c in fyx.get("by_chain", [])},
+                    _offtake_chain_over_months(offtake, fyx["months_canon"], k)),
+            }
+
+    # "fy27" stays a fixed key (null when absent) because existing readers and tests index it;
+    # every later FY (fy28, ...) is added next to it as its article-level data arrives.
+    return {"fy26": fy26, "fy27": fyx_windows.pop("fy27", None), **fyx_windows,
             "note": ("Primary-Offtake Gap = Primary NSV - Offtake NSV. Neutral "
                      "label deliberately used instead of 'inventory' -- the gap "
                      "may reflect inventory movement, timing/cutoff, returns, "
@@ -4916,6 +5005,73 @@ def _achv(actual, target):
             "gap": r2(actual - target),
             "gap_pct": r2((actual - target) / target * 100)}
 
+_Q3_TARGET_SEED = Path("PowerBI/SeedData/Masters/Q3_FY27_Chain_Target_Primary.csv")
+
+_Q3_PLAN_NAME_ALIAS = {"Rmt": "Sancus (RMT)"}
+
+def q3_target_block(fyx, seed_path=None):
+    """Quarter target by chain on the PRIMARY basis (owner-confirmed 2026-10-17),
+    from the chain-level seed written by scripts/ingest_rkam_q3_targets.py.
+
+    Compared with the previous quarter's (Jul-Sep'26) Primary actuals by chain
+    (fyx.by_chain_month) so the step-up each chain must deliver is
+    visible. Chains in the target with no Primary actual under the same name are
+    listed in `unmatched`, never silently dropped or guessed (e.g. 'Others', 'Spar').
+    Returns None when the seed or the Primary months are absent.
+    RKAM/NKAM names are employee identifiers: they are not in the seed."""
+    f = Path(seed_path or _REPO_ROOT / _Q3_TARGET_SEED)
+    if not f.exists() or not fyx:
+        return None
+    seed = pd.read_csv(f)
+    if seed.empty:
+        return None
+    months = fyx.get("months_canon") or []
+    bcm = fyx.get("by_chain_month") or {}
+    norm = lambda x: re.sub(r"[^a-z0-9]", "", str(x).lower())
+    nmap = {norm(k): k for k in bcm}
+    # Owner-approved plan-name aliases (2026-10-17): the RKAM plan's "Rmt" is Sancus (RMT)
+    # (Delhi / North, Dimple's account); applied here and in PowerQuery 64.
+    for _pn, _canon in _Q3_PLAN_NAME_ALIAS.items():
+        if _canon in bcm:
+            nmap.setdefault(norm(_pn), _canon)
+    r0 = seed.iloc[0]
+    # previous quarter = Q2 FY27 (Jul-Sep), looked up by label, not position,
+    # so it stays right once Oct-Dec Primary starts landing
+    _pq = ("Jul-26", "Aug-26", "Sep-26")
+    pidx = [months.index(m) for m in _pq if m in months]
+    prev = [months[i] for i in pidx]
+    rows, unmatched = [], []
+    for _, r in seed.iterrows():
+        k = nmap.get(norm(r["Chain"]))
+        q2 = round(sum(bcm[k][i] for i in pidx), 2) if (k and len(pidx) == 3) else None
+        old, new = float(r["Q3_Old_Target_L"]), float(r["Q3_New_Target_L"])
+        if k is None:
+            unmatched.append({"name": r["Chain"], "q3_new": round(new, 2)})
+        rows.append({"name": (k if k and norm(r["Chain"]) in {norm(a) for a in _Q3_PLAN_NAME_ALIAS} else r["Chain"]),
+                     "plan_name": r["Chain"], "q3_old": round(old, 2), "q3_new": round(new, 2),
+                     "uplift_pct": round((new / old - 1) * 100, 1) if old else None,
+                     "prev_q_primary": q2,
+                     "step_up_pct": round((new / q2 - 1) * 100, 1) if q2 and q2 > 0 else None})
+    tot_o, tot_n = sum(x["q3_old"] for x in rows), sum(x["q3_new"] for x in rows)
+    matched_prev = sum(x["prev_q_primary"] or 0 for x in rows)
+    matched_new = sum(x["q3_new"] for x in rows if x["prev_q_primary"] is not None)
+    return {
+        "fy_tag": r0["FY"], "quarter": r0["Quarter"], "basis": str(r0["Basis"]).lower(),
+        "unit": "INR Lakh", "months": ["Oct-26", "Nov-26", "Dec-26"],
+        "prev_quarter_months": prev,
+        "basis_confirmed_by": f"{r0['Approved_By']} {r0['Approved_Date']}",
+        "source": r0["Source"],
+        "total_old": round(tot_o, 2), "total_new": round(tot_n, 2),
+        "uplift_pct": round((tot_n / tot_o - 1) * 100, 1) if tot_o else None,
+        "prev_q_primary_matched": round(matched_prev, 2),
+        "prev_q_target_matched": round(matched_new, 2),
+        "step_up_pct": round((matched_new / matched_prev - 1) * 100, 1) if matched_prev else None,
+        "rows": rows, "unmatched": unmatched,
+        "note": ("Chain totals of the RKAM x NKAM x Chain Q3 plan (Primary basis). RKAM/NKAM "
+                 "level targets stay in the restricted workbook until employee IDs are mapped. "
+                 "Step-up compares the new target with the same chains' Primary in Jul-Sep'26."),
+    }
+
 def targets_block(target_rows, actuals, same_period=None):
     """Target vs achievement vs run rate, for each measure in `actuals`.
 
@@ -5779,6 +5935,127 @@ _SHIPTO_PRIMARY_CSV = (Path(__file__).resolve().parent.parent
                        / "PowerBI" / "RawDataFolders" / "Primary_ShipTo_Monthly"
                        / "Primary_ShipTo_FY25-26_to_May26.csv")
 
+_CHAIN_DUMP_CSV = (Path(__file__).resolve().parent.parent
+                   / "PowerBI" / "SeedData" / "Mapping" / "ChainWisePrimarySale_Dump_Snapshot.csv")
+_SHIPTO_ALIAS_CSV = (Path(__file__).resolve().parent.parent
+                     / "PowerBI" / "SeedData" / "Mapping" / "ShipTo_Family_Aliases.csv")
+_CHAIN_DUMP_ADDITIONS_CSV = _CHAIN_DUMP_CSV.with_name("ChainWisePrimarySale_Dump_Additions.csv")
+
+
+def _norm_shipto(s):
+    # exactly what allocate_dist_primary() and Power Query 16 do: strip, lower-case.
+    # Odd whitespace inside a name (non-breaking space, double space) is identical in the
+    # dump and the article files, so it must NOT be folded or the keys stop matching.
+    return str(s).strip().lower()
+
+
+def _brand_spellings(brand_raw):
+    """Every spelling of one brand the allocator may meet (it joins on the raw
+    lower-cased brand text of the article file, e.g. 'The Derma Co.' with a dot,
+    while the dump says 'The Derma Co'): the raw text, the canonical name, and
+    every BRAND_MAP alias of that canonical name."""
+    canon = str(canon_brand(brand_raw)).strip().lower()
+    out = {str(brand_raw).strip().lower(), canon}
+    out.update(str(a).strip().lower() for a, c in BRAND_MAP.items() if str(c).strip().lower() == canon)
+    return out
+
+
+def load_chain_dump_weights(repo_root=None):
+    """Chain-split allocation source built from the business's own chain-wise
+    primary dump (PowerBI/SeedData/Mapping/ChainWisePrimarySale_Dump_Snapshot.csv),
+    used when Dist_primary_cont_based_on_secondary_MOM.xlsx is absent from --src.
+
+    The dump is the business-maintained chain-wise primary, already split by
+    distributor secondary / article listing offline, so its Ship-To x Brand x Month
+    x Chain NSV is the chain mix to apply to the article-wise primary. Applied
+    to the same key, chain totals tie to the dump (a chain-by-chain pivot of it
+    matches the MT Channel Analyst Lead's MoM chain-wise primary to 0.02 L).
+    Replaces the Primary_ShipTo_FY25-26_to_May26.csv fallback, whose split
+    differed from the dump by ~Rs 474 L across chains for FY27 Apr-Aug'26.
+
+    Naming variants of one distributor (ShipTo_Family_Aliases.csv) share one key,
+    because the dump and the article files name them differently.
+    Months the dump does not hold (e.g. a month newer than the snapshot) fall
+    through to allocate_dist_primary()'s nearest-month rule (QC-tagged).
+    A key whose chain rows mostly offset each other (returns) uses absolute
+    weights instead of a signed split, so no chain gets a wild fraction.
+    Same return shape as load_shipto_primary_weights(): (wdf, raw_sums), or
+    (None, None) if the dump is absent."""
+    root = _CHAIN_DUMP_CSV.parent.parent.parent.parent if repo_root is None else Path(repo_root)
+    p = _CHAIN_DUMP_CSV if repo_root is None else (
+        root / "PowerBI" / "SeedData" / "Mapping" / "ChainWisePrimarySale_Dump_Snapshot.csv")
+    alias_p = _SHIPTO_ALIAS_CSV if repo_root is None else (
+        root / "PowerBI" / "SeedData" / "Mapping" / "ShipTo_Family_Aliases.csv")
+    if not p.exists():
+        return None, None
+    d = pd.read_csv(p, low_memory=False)
+    d.columns = [str(c).strip() for c in d.columns]
+    need = {"Month", "Bill to customer", "Brand", "Chain Name", "NSV"}
+    if not need <= set(d.columns):
+        raise SystemExit(f"{p.name} is missing column(s) {sorted(need - set(d.columns))} "
+                         "-- explicit source-contract failure, not silently ignored.")
+    d = d.dropna(subset=["Month", "Bill to customer", "Chain Name"]).copy()
+    d["NSV"] = pd.to_numeric(d["NSV"], errors="coerce").fillna(0.0)
+    d["_pm"] = d["Month"].map(_month_period)
+    d = d[d["_pm"].notna()].copy()
+
+    # Months newer than the snapshot (or restated) go in the additions file, same columns, so the
+    # sha-pinned snapshot is never edited. A month present there replaces that month in the snapshot.
+    add_p = _CHAIN_DUMP_ADDITIONS_CSV if repo_root is None else p.with_name(_CHAIN_DUMP_ADDITIONS_CSV.name)
+    if add_p.exists():
+        a = pd.read_csv(add_p, low_memory=False)
+        a.columns = [str(c).strip() for c in a.columns]
+        if len(a):
+            if not need <= set(a.columns):
+                raise SystemExit(f"{add_p.name} is missing column(s) {sorted(need - set(a.columns))} "
+                                 "-- explicit source-contract failure, not silently ignored.")
+            a = a.dropna(subset=["Month", "Bill to customer", "Chain Name"]).copy()
+            a["NSV"] = pd.to_numeric(a["NSV"], errors="coerce").fillna(0.0)
+            a["_pm"] = a["Month"].map(_month_period)
+            a = a[a["_pm"].notna()].copy()
+            d = pd.concat([d[~d["_pm"].isin(set(a["_pm"]))], a], ignore_index=True)
+            print(f"load_chain_dump_weights: {len(a)} rows for {sorted(set(a['_pm']))} from {add_p.name}")
+    d["_st0"] = d["Bill to customer"].map(_norm_shipto)
+    # one mix per canonical brand: the dump spells some brands two ways in the same month
+    d["_BrandRaw"] = d["Brand"].map(canon_brand).astype(str).str.strip()
+
+    members, fam_of = {}, {}
+    if alias_p.exists():
+        a = pd.read_csv(alias_p)
+        a.columns = [str(c).strip() for c in a.columns]
+        for fam, g in a.groupby("Family"):
+            names = [str(n).strip() for n in g["Ship_To_Name"]]
+            members[fam] = names
+            for n in names:
+                fam_of[_norm_shipto(n)] = fam
+    d["_grp"] = d["_st0"].map(lambda s: fam_of.get(s, s))
+
+    agg = d.groupby(["_grp", "_BrandRaw", "_pm", "Chain Name"], as_index=False)["NSV"].sum()
+    gk = ["_grp", "_BrandRaw", "_pm"]
+    net = agg.groupby(gk)["NSV"].transform("sum")
+    absum = agg.groupby(gk)["NSV"].transform(lambda x: x.abs().sum())
+    offsetting = (net.abs() < 0.5 * absum) | (net.abs() < 1e-6)
+    agg["_frac"] = (agg["NSV"].abs() / absum.where(absum > 0)).where(offsetting, agg["NSV"] / net)
+    agg = agg[agg["_frac"].notna() & (agg["_frac"] != 0)].copy()
+    n_off = int(agg.loc[offsetting.reindex(agg.index, fill_value=False)].groupby(gk).ngroups) if len(agg) else 0
+
+    # one row per member name: a family's weights are shared by every name in it
+    rows = []
+    shown = d.drop_duplicates("_st0").set_index("_st0")["Bill to customer"].to_dict()
+    for grp, brand_raw, pm, chain, frac in zip(agg["_grp"], agg["_BrandRaw"], agg["_pm"],
+                                              agg["Chain Name"], agg["_frac"]):
+        names = members.get(grp) or [shown.get(grp, grp)]
+        for nm in names:
+            for bl in _brand_spellings(brand_raw):
+                rows.append((_norm_shipto(nm), bl, pm, str(chain).strip(), frac, str(nm).strip(), brand_raw))
+    w = pd.DataFrame(rows, columns=["_st", "_bl", "_pm", "_AllocChainRaw", "_frac", "_ShipToRaw", "_BrandRaw"])
+    w = w.drop_duplicates(["_st", "_bl", "_pm", "_AllocChainRaw"])
+    raw_sums = {k: round(float(v) * 100, 2) for k, v in w.groupby(["_st", "_bl", "_pm"])["_frac"].sum().items()}
+    print(f"load_chain_dump_weights: {len(w)} weight rows, {len(raw_sums)} (ShipTo×Brand×Month) keys "
+          f"from {p.name} ({n_off} offsetting keys use absolute weights)")
+    return w, raw_sums
+
+
 def load_shipto_primary_weights(repo_root=None):
     """Priority-1 fallback allocation source: actual chain-level primary from
     Primary_ShipTo_FY25-26_to_May26.csv, used when the secondary-derived xlsx is
@@ -5876,8 +6153,11 @@ def load_dist_cont_weights(src):
         src_label = "xlsx"
     else:
         # Base workbook absent -- Priority-1 fallback, exactly as before this fix.
-        wdf, raw_sums = load_shipto_primary_weights()
-        src_label = "shipto_primary_csv" if wdf is not None else None
+        wdf, raw_sums = load_chain_dump_weights()
+        src_label = "chain_wise_primary_dump" if wdf is not None else None
+        if wdf is None:
+            wdf, raw_sums = load_shipto_primary_weights()
+            src_label = "shipto_primary_csv" if wdf is not None else None
         if wdf is None:
             return None, None, None
         w = None  # signal: no base rows, only the fallback dataframe already built
@@ -5909,6 +6189,44 @@ def load_dist_cont_weights(src):
         # masquerade as complete coverage (FM-16, case 7) is preserved either
         # way: this fallback path was already real ShipTo-Primary data, not
         # the 27-row patch file.
+        # 2026-10-17: approved patch keys (owner split table, Sep'26) are now
+        # also applied on top of the fallback frame, insert-only (keys the fallback
+        # lacks, e.g. Sep'26). Only when wdf is a real frame (builds without
+        # the workbook always take this path, so patches were silently ignored).
+        if patch is not None and len(patch) and isinstance(wdf, pd.DataFrame):
+            pp = patch.copy()
+            pp["_st"] = pp["Ship To Name"].astype(str).str.strip().str.lower()
+            pp["_bl"] = pp["Brand"].astype(str).str.strip().str.lower()
+            pp["_pm"] = pd.to_datetime(pp["Month"], errors="coerce").dt.strftime("%Y-%m")
+            pp["_pct"] = pd.to_numeric(pp["Secondary contribution %"], errors="coerce").fillna(0.0)
+            pp = pp[pp["_pm"].notna() & (pp["_pct"] != 0)].copy()
+            if len(pp):
+                ks = pp.groupby(["_st", "_bl", "_pm"])["_pct"].transform("sum")
+                pp["_frac"] = pp["_pct"] / ks
+                pp["_AllocChainRaw"] = pp["Chain Name"].astype(str).str.strip()
+                pp["_ShipToRaw"] = pp["Ship To Name"].astype(str).str.strip()
+                pp["_BrandRaw"] = pp["Brand"].astype(str).str.strip()
+                # INSERT-only: keys the fallback already covers keep their
+                # real ShipTo-Primary split, so FY25/FY26 attribution is unchanged.
+                have = set(zip(wdf["_st"], wdf["_bl"], wdf["_pm"]))
+                pp = pp[[k not in have for k in zip(pp["_st"], pp["_bl"], pp["_pm"])]]
+                # ...and only months AFTER the fallback's own coverage, so older
+                # approved patches (Oct'25-May'26) never re-split history.
+                pp = pp[pp["_pm"] > wdf["_pm"].max()]
+                # The allocator joins on the RAW brand spelling (lowercased), so
+                # also add each BRAND_MAP alias of the patch brand ("The Derma Co."
+                # vs "The Derma Co"); same trick as _load_unmapped_overrides().
+                extra = []
+                for alias, canon in BRAND_MAP.items():
+                    m = pp[pp["_bl"].map(lambda b: BRAND_MAP.get(b, b).lower()) == canon.lower()]
+                    m = m[m["_bl"] != alias]
+                    if len(m):
+                        m = m.copy(); m["_bl"] = alias; extra.append(m)
+                pp = pd.concat([pp] + extra, ignore_index=True)
+                wdf = pd.concat([wdf, pp[list(wdf.columns)]], ignore_index=True)
+                raw_sums = dict(raw_sums)
+                for k, v in pp.groupby(["_st", "_bl", "_pm"])["_pct"].sum().items():
+                    raw_sums[k] = round(float(v), 2)
         return wdf, raw_sums, src_label
 
     w.columns = [str(c).strip() for c in w.columns]
@@ -5968,6 +6286,16 @@ def _infer_chain_from_name(shipto):
                 return canon
     return None
 
+def _proposal_base(output_dir=None):
+    """Root under which the governance/proposal CSVs are written: the explicit output_dir, else the
+    MT_PROPOSAL_OUTPUT_DIR environment variable (lets a test that runs the build as a subprocess keep
+    tracked files untouched), else the repo root (production default)."""
+    if output_dir is not None:
+        return output_dir
+    env = os.environ.get("MT_PROPOSAL_OUTPUT_DIR")
+    return Path(env) if env else Path(__file__).resolve().parent.parent
+
+
 def _write_dist_cont_patch(key_tier, key_eff, wdf, dist, output_dir=None):
     """Regenerate SeedData/Mapping/DistCont_Patch_Proposed.csv on every build:
     one reviewable row per proposed cont-sheet addition, in the cont sheet's
@@ -5982,7 +6310,7 @@ def _write_dist_cont_patch(key_tier, key_eff, wdf, dist, output_dir=None):
     Returns (row_count, repo-relative path). The file is PROPOSALS only --
     edits belong in the cont xlsx, so regenerating this file is always safe;
     once the xlsx has the rows, the gap disappears and so does the proposal."""
-    base = output_dir if output_dir is not None else Path(__file__).resolve().parent.parent
+    base = _proposal_base(output_dir)
     path = Path(base) / "PowerBI" / "SeedData" / "Mapping" / "DistCont_Patch_Proposed.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     def fy_of(pm):
@@ -6030,7 +6358,7 @@ def _write_flagged_rows_csv(ne_orig: "pd.DataFrame", output_dir=None) -> None:
     then rebuild. The flagged_rows_csv path is surfaced in alloc.governance in data.js.
     output_dir: when given, write under this directory instead of the repo root
     (used by shadow/test runs so they never touch tracked files)."""
-    base = output_dir if output_dir is not None else Path(__file__).resolve().parent.parent
+    base = _proposal_base(output_dir)
     _out = Path(base) / "PowerBI" / "SeedData" / "Mapping" / "DistAllocationGovernance_FlaggedRows.csv"
     _out.parent.mkdir(parents=True, exist_ok=True)
     display_cols = {
@@ -6150,7 +6478,7 @@ def _write_ean_affinity_proposal(proposal_rows, output_dir=None):
     Governance: HIGH -> APPROVE_CANDIDATE, MEDIUM -> REVIEW_REQUIRED. Neither
     is auto-applied -- approving a row means adding it to
     PrimaryAllocationOverride.csv (or the cont sheet) and rebuilding."""
-    base = output_dir if output_dir is not None else Path(__file__).resolve().parent.parent
+    base = _proposal_base(output_dir)
     path = Path(base) / "PowerBI" / "SeedData" / "Mapping" / "EanAffinity_ResidualProposal.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -6209,9 +6537,20 @@ def _load_unmapped_overrides(path=None):
     if pm.isna().any():
         raise SystemExit(f"{path.name}: unparseable Month value(s) (FM-19).")
     keys = list(zip(st, bl, pm))
-    if len(set(keys)) != len(keys):
+    # the allocation joins on the brand spelling in the source file ("The Derma Co." vs "The Derma Co"), so a row
+    # written with either spelling must match; duplicates are judged on the canonical brand
+    canon_keys = [(a, str(canon_brand(b)).strip().lower(), c) for a, b, c in keys]
+    if len(set(canon_keys)) != len(canon_keys):
         raise SystemExit(f"{path.name}: duplicate (Ship To, Brand, Month) key (FM-19).")
-    return dict(zip(keys, ov["Chain"].astype(str).str.strip()))
+    chains = ov["Chain"].astype(str).str.strip().tolist()
+    out = {}
+    for (a, b, c), ck, chain in zip(keys, canon_keys, chains):
+        out[(a, b, c)] = chain
+        for alias, canon in BRAND_MAP.items():
+            if canon.strip().lower() == ck[1]:
+                out.setdefault((a, alias, c), chain)
+        out.setdefault(ck, chain)
+    return out
 
 
 def allocate_dist_primary(df, wdf, raw_sums, source_label=None,
@@ -6640,6 +6979,20 @@ def allocate_dist_primary(df, wdf, raw_sums, source_label=None,
             ),
         },
         "method": (
+            # ---- chain-wise primary dump (business-maintained chain split) ----
+            "PO Type='Dist.' rows are exploded across chains using the business's own "
+            "chain-wise primary dump (ChainWisePrimarySale_Dump_Snapshot.csv: Bill-to x "
+            "Brand x Month x Chain NSV, split offline by distributor secondary / article "
+            "listing). Each key's chain mix is the dump's chain NSV over the key's net "
+            "NSV, so chain totals tie to the dump; naming variants of one distributor "
+            "(ShipTo_Family_Aliases.csv) share a key. Keys with no entry for that month "
+            "use the SAME ship-to x brand's split from the NEAREST month within 3 months "
+            "and are QC-tagged 'Mapped (nearest ...)'. Inv Qty, Total MRP sales, NSV and "
+            "Tax are scaled by the mix; article MRP is per-unit and is NOT scaled. Direct "
+            "rows keep their own \"Chain name for Dashboard\". Rows with no split data at "
+            "all get Chain='Unmapped Chain'. Used when "
+            "Dist_primary_cont_based_on_secondary_MOM.xlsx is absent from --src."
+            if source_label == "chain_wise_primary_dump" else
             # ---- Priority-1 source: actual chain-level primary ----
             "PO Type='Dist.' rows are exploded across chains using actual chain-level "
             "primary data from Primary_ShipTo_FY25-26_to_May26.csv (Priority-1 source: "
@@ -7015,6 +7368,11 @@ def detail_records_real(src, max_rows=20000, output_dir=None):
             "monthly": [r2(float(mser.get(m, 0.0))) for m in _ORDER],
             "monthly_canon": [r2(float(mser.get(m, 0.0))) for m in _months_present],
             "by_chain": _aggx("_Chain"), "by_zone": _aggx("_Zone", fx=fx_mt),
+            # chain x month NSV on the same months_canon order (feeds the quarter
+            # target view; additive key, existing readers ignore it)
+            "by_chain_month": {
+                str(c): [r2(float(g.get(m, 0.0))) for m in _months_present]
+                for c, g in ((c, grp.groupby("_M")["_NSV"].sum()) for c, grp in fx.groupby("_Chain")) if c},
             "by_zone_basis": ("MT channel only (B1/CB-01, MT Leadership decision 2026-10-01): "
                               "eB2B and SIS are reported under their own channel in by_channel, "
                               "never inside a zone. sum(by_zone) = by_channel MT."),
@@ -7213,14 +7571,17 @@ def detail_dims(recs):
 def refresh_primary_offtake_gap(obj):
     """Recompute obj['primary_offtake_gap'] from obj's primary, offtake and detail_meta.fyx_primary (null-safe).
     Used by the partial-refresh paths so this derived block never lags behind its inputs (FM-30). If the new block would
-    lose its FY27 half because fyx_primary is absent, the existing FY27 half is kept instead of being erased."""
+    lose an article-level FY window (FY27, FY28, ...) because fyx_primary is absent, the existing window is kept
+    instead of being erased."""
     if not (obj.get("primary") and obj.get("offtake")):
         return
-    fyx27 = ((obj.get("detail_meta") or {}).get("fyx_primary") or {}).get("FY27")
-    new = primary_offtake_gap_block(obj["primary"], obj["offtake"], fyx27)
+    fyx_all = (obj.get("detail_meta") or {}).get("fyx_primary") or {}
+    new = primary_offtake_gap_block(obj["primary"], obj["offtake"], fyx_all)
     old = obj.get("primary_offtake_gap") or {}
-    if new.get("fy27") is None and old.get("fy27"):
-        new["fy27"] = old["fy27"]
+    for k, v in old.items():
+        # a window the pre-aggregated primary cannot produce (no monthly_<fy>) is an article-level one
+        if re.fullmatch(r"fy\d\d", k) and v and new.get(k) is None and not obj["primary"].get("monthly_" + k):
+            new[k] = v
     obj["primary_offtake_gap"] = new
 
 
@@ -7551,6 +7912,12 @@ def refresh_derived_blocks(data, src):
                   f"{_m.get('achievement_pct')}% over {_m.get('months_elapsed')} month(s); "
                   f"required run rate Rs {(_m.get('required_run_rate') or 0)/100:.2f} Cr/mth "
                   f"({_m.get('run_rate_status')})")
+
+    _q3 = q3_target_block((detail_meta or {}).get("fyx_primary", {}).get("FY27"))
+    if _q3:
+        data["targets_q3"] = _q3
+        print(f"targets_q3: {_q3['quarter']} {_q3['fy_tag']} {_q3['basis']} basis, new Rs {_q3['total_new']:.0f} L "
+              f"(old {_q3['total_old']:.0f} L), {len(_q3['unmatched'])} chain(s) with no Primary name match")
 
     _cfg = load_analytics_config(_REPO_ROOT)
     if _cfg:
@@ -7930,7 +8297,7 @@ def main():
             obj["alloc"] = alloc
         if obj.get("primary") and obj.get("offtake"):
             obj["primary_offtake_gap"] = primary_offtake_gap_block(
-                obj["primary"], obj["offtake"], (meta.get("fyx_primary") or {}).get("FY27"))
+                obj["primary"], obj["offtake"], meta.get("fyx_primary") or {})
         if obj.get("primary"):
             apply_primary_channel_correction(obj["primary"], meta)
         # Refresh everything downstream of detail_meta's same_period/fyx_primary
@@ -8502,7 +8869,7 @@ def main():
         data["alloc"] = alloc
     if primary and offtake:
         data["primary_offtake_gap"] = primary_offtake_gap_block(
-            primary, offtake, ((detail_meta or {}).get("fyx_primary") or {}).get("FY27"))
+            primary, offtake, (detail_meta or {}).get("fyx_primary") or {})
 
     # ---- Merge FY27+ channels into primary.by_channel, and correct FY25/26
     # values from the article-wise primary's exact channel split (the pre-agg
