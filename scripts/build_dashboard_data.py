@@ -3037,17 +3037,18 @@ def _build_custcode_chain_lookup(df):
     result = sub.groupby("_CustCode")["_Chain"].agg(_most_common)
     return result[result.notna()].to_dict()
 
-def _offtake_chain_over_months(offtake, months):
-    """FY27 offtake NSV per chain over exactly `months` (the months Primary has), from offtake.chain_month_fy27.
-    Falls back to the chain's whole-FY27 value when chain x month is absent or does not cover every month asked for."""
-    cm = offtake.get("chain_month_fy27") or {}
+def _offtake_chain_over_months(offtake, months, fy="fy27"):
+    """Offtake NSV per chain for FY `fy` (lower-case tag, default 'fy27') over exactly `months` (the months Primary has),
+    from offtake.chain_month_<fy>. Falls back to the chain's whole-FY value when chain x month is absent or does not
+    cover every month asked for. Never reads another FY's series."""
+    cm = offtake.get("chain_month_" + fy) or {}
     if cm and all(any(m in v for v in cm.values()) for m in months):
         out = {c: r2(sum(v.get(m, 0.0) for m in months)) for c, v in cm.items()}
         return {c: v for c, v in out.items() if v}
-    return {c["name"]: c["fy27"] for c in offtake.get("by_chain", []) if c.get("fy27")}
+    return {c["name"]: c[fy] for c in offtake.get("by_chain", []) if c.get(fy)}
 
 
-def primary_offtake_gap_block(primary, offtake, fyx_primary):
+def primary_offtake_gap_block(primary, offtake, fyx_all):
     """Primary-vs-Offtake gap analysis, computed only over grains and periods
     where both measures genuinely exist and are comparable -- never a
     fabricated relationship. Two windows:
@@ -3055,13 +3056,17 @@ def primary_offtake_gap_block(primary, offtake, fyx_primary):
       fy26: primary.monthly_fy26 (12 real months, primary.by_channel shows
             EB2B/SIS are both 0 for FY26 -- a clean, fully MT-channel-scoped
             comparison) vs offtake.monthly_fy26 / offtake.total_fy26.
-      fy27: fyx_primary.monthly_canon (Apr-Aug'26 so far) vs
-            offtake.monthly_fy27 -- flagged NOT_FULLY_COMPARABLE because
-            fyx_primary's total still includes EB2B/SIS (~5.2% of FY27
-            Primary per by_channel), which Offtake (chain POS, MT-only by
-            construction) does not carry. Shown anyway, with the caveat
-            attached, rather than withheld -- the gap is still directionally
-            informative, it just isn't a pure like-for-like ratio.
+      fyNN (one window for EVERY FY in fyx_all, keyed 'FY27', 'FY28', ...):
+            fyx_all[FYNN].monthly_canon (Apr-Aug'26 so far for FY27) vs
+            offtake.monthly_fyNN -- flagged NOT_FULLY_COMPARABLE because
+            that FY's article-level Primary total still includes EB2B/SIS
+            (share computed from its by_channel), which Offtake (chain POS,
+            MT-only by construction) does not carry. Shown anyway, with the
+            caveat attached, rather than withheld -- the gap is still
+            directionally informative, it just isn't a pure like-for-like
+            ratio. Derived from the data (THE ONE FY RULE): FY28 gets its own
+            window the moment its article-level Primary and Offtake arrive,
+            and the existing FY27 window is unchanged when it does.
 
     By-chain gap is split into three groups rather than one blended list,
     because Primary and Offtake do not cover the same 21/35-chain universe
@@ -3124,22 +3129,39 @@ def primary_offtake_gap_block(primary, offtake, fyx_primary):
                 {c["name"]: c["fy26"] for c in offtake.get("by_chain", []) if c.get("fy26")}),
         }
 
-    fy27 = None
-    if fyx_primary and fyx_primary.get("monthly_canon") and offtake.get("monthly_fy27"):
-        fy27 = {
-            "by_month": _by_month(
-                fyx_primary["months_canon"], fyx_primary["monthly_canon"],
-                offtake["months_fy27"], offtake["monthly_fy27"],
-                "NOT_FULLY_COMPARABLE: FY27 Primary total still includes EB2B/SIS "
-                "(~5.2% of FY27 Primary per fyx_primary.by_channel); Offtake is "
-                "MT-only by construction. Shown for trend direction, not as a "
-                "precise like-for-like ratio."),
-            "by_chain": _by_chain(
-                {c["name"]: c["nsv"] for c in fyx_primary.get("by_chain", [])},
-                _offtake_chain_over_months(offtake, fyx_primary["months_canon"])),
-        }
+    def _non_mt_share_pct(fyx):
+        """% of this FY's article-level Primary that is non-MT (EB2B/SIS), from its
+        by_channel list; None when it cannot be derived (never a typed number)."""
+        rows = fyx.get("by_channel") or []
+        tot = sum((r.get("nsv") or 0) for r in rows)
+        non = sum((r.get("nsv") or 0) for r in rows if str(r.get("name") or "").upper() != "MT")
+        return round(100.0 * non / tot, 1) if tot and non > 0 else None
 
-    return {"fy26": fy26, "fy27": fy27,
+    # One window per FY that has article-level Primary (fyx_all, keyed 'FY27',
+    # 'FY28', ...) AND Offtake monthly data -- no hardcoded FY27.
+    fyx_windows = {}
+    for tag in sorted(fyx_all or {}):
+        fyx = fyx_all[tag]
+        k = tag.lower()
+        if fyx and fyx.get("monthly_canon") and offtake.get(f"monthly_{k}"):
+            share = _non_mt_share_pct(fyx)
+            shown = f" (~{share:.1f}% of {tag} Primary per fyx_primary.by_channel)" if share is not None else ""
+            fyx_windows[k] = {
+                "by_month": _by_month(
+                    fyx["months_canon"], fyx["monthly_canon"],
+                    offtake[f"months_{k}"], offtake[f"monthly_{k}"],
+                    f"NOT_FULLY_COMPARABLE: {tag} Primary total still includes EB2B/SIS"
+                    f"{shown}; Offtake is "
+                    "MT-only by construction. Shown for trend direction, not as a "
+                    "precise like-for-like ratio."),
+                "by_chain": _by_chain(
+                    {c["name"]: c["nsv"] for c in fyx.get("by_chain", [])},
+                    _offtake_chain_over_months(offtake, fyx["months_canon"], k)),
+            }
+
+    # "fy27" stays a fixed key (null when absent) because existing readers and tests index it;
+    # every later FY (fy28, ...) is added next to it as its article-level data arrives.
+    return {"fy26": fy26, "fy27": fyx_windows.pop("fy27", None), **fyx_windows,
             "note": ("Primary-Offtake Gap = Primary NSV - Offtake NSV. Neutral "
                      "label deliberately used instead of 'inventory' -- the gap "
                      "may reflect inventory movement, timing/cutoff, returns, "
@@ -7549,14 +7571,17 @@ def detail_dims(recs):
 def refresh_primary_offtake_gap(obj):
     """Recompute obj['primary_offtake_gap'] from obj's primary, offtake and detail_meta.fyx_primary (null-safe).
     Used by the partial-refresh paths so this derived block never lags behind its inputs (FM-30). If the new block would
-    lose its FY27 half because fyx_primary is absent, the existing FY27 half is kept instead of being erased."""
+    lose an article-level FY window (FY27, FY28, ...) because fyx_primary is absent, the existing window is kept
+    instead of being erased."""
     if not (obj.get("primary") and obj.get("offtake")):
         return
-    fyx27 = ((obj.get("detail_meta") or {}).get("fyx_primary") or {}).get("FY27")
-    new = primary_offtake_gap_block(obj["primary"], obj["offtake"], fyx27)
+    fyx_all = (obj.get("detail_meta") or {}).get("fyx_primary") or {}
+    new = primary_offtake_gap_block(obj["primary"], obj["offtake"], fyx_all)
     old = obj.get("primary_offtake_gap") or {}
-    if new.get("fy27") is None and old.get("fy27"):
-        new["fy27"] = old["fy27"]
+    for k, v in old.items():
+        # a window the pre-aggregated primary cannot produce (no monthly_<fy>) is an article-level one
+        if re.fullmatch(r"fy\d\d", k) and v and new.get(k) is None and not obj["primary"].get("monthly_" + k):
+            new[k] = v
     obj["primary_offtake_gap"] = new
 
 
@@ -8272,7 +8297,7 @@ def main():
             obj["alloc"] = alloc
         if obj.get("primary") and obj.get("offtake"):
             obj["primary_offtake_gap"] = primary_offtake_gap_block(
-                obj["primary"], obj["offtake"], (meta.get("fyx_primary") or {}).get("FY27"))
+                obj["primary"], obj["offtake"], meta.get("fyx_primary") or {})
         if obj.get("primary"):
             apply_primary_channel_correction(obj["primary"], meta)
         # Refresh everything downstream of detail_meta's same_period/fyx_primary
@@ -8844,7 +8869,7 @@ def main():
         data["alloc"] = alloc
     if primary and offtake:
         data["primary_offtake_gap"] = primary_offtake_gap_block(
-            primary, offtake, ((detail_meta or {}).get("fyx_primary") or {}).get("FY27"))
+            primary, offtake, (detail_meta or {}).get("fyx_primary") or {})
 
     # ---- Merge FY27+ channels into primary.by_channel, and correct FY25/26
     # values from the article-wise primary's exact channel split (the pre-agg
