@@ -157,7 +157,7 @@ def main():
         wa.cell(row=1, column=j, value=h)
     hdr(wa, 1, len(hs), 30)
     for i, r in enumerate(w.itertuples(index=False), 2):
-        vals = list(r[:7]) + [round(float(getattr(r, "_%d" % (k + 7), 0) if False else r[7 + k]), 4) for k in range(len(months))] + [round(float(r[7 + len(months) + 1]), 4), int(r[7 + len(months)])]
+        vals = list(r[:7]) + [round(float(r[7 + k]), 4) for k in range(len(months))] + [round(float(r[7 + len(months) + 1]), 4), int(r[7 + len(months)])]
         for j, v in enumerate(vals, 1):
             wa.cell(row=i, column=j, value=v)
     for c in range(8, 8 + len(months) + 1):
