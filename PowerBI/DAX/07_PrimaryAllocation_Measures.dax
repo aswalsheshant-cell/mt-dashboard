@@ -91,12 +91,15 @@ SUMX (
 )
 
 // ---------- Secondary / Offtake at the same grain ----------
-Secondary Offtake NSV = [Total Offtake NSV]
+Secondary Offtake NSV = [Total MT NSV]
 Secondary Offtake Qty = [Total Offtake Qty]
 
 // ---------- Article inclusion: offtake this month OR previous month ----------
 // Primary can lead/lag secondary by a month, so an article counts as "active"
 // if it had offtake in the selected month or the one before.
+// Deliberately the raw [Total Offtake NSV]: this is an "any offtake evidence?" test per
+// article, so counter-only sales still count. Counter rows sit under their own chain
+// (Reliance Brand Counter), so a Reliance Retail context never picks them up.
 Article Has Offtake (Curr or Prev) =
 VAR _curr = [Total Offtake NSV]
 VAR _prev = CALCULATE ( [Total Offtake NSV], DATEADD ( 'Date Table'[Date], -1, MONTH ) )

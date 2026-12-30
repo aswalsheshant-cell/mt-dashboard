@@ -5,9 +5,16 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      skip_gate_wait:
+        description: 'Emergency redeploy only: do not wait for the PR acceptance gate'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  checks: read
+  pull-requests: read
 
 concurrency:
   group: 'pages-deploy'
@@ -17,11 +24,25 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+
+      - name: Wait for the PR acceptance gate
+        # Deploy runs on every push to main. Publish only if the merged PR's
+        # "Production Acceptance Gate" passed (waits up to 15 min for it to finish).
+        # Direct pushes with no PR fall through to the data check below.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKIP_GATE_WAIT: ${{ inputs.skip_gate_wait }}
+        run: python3 scripts/check_gate_before_deploy.py
+
+      - name: Pre-deploy check (data.js must pass baselines)
+        # Second line of defence, independent of the PR gate: stops a bad data.js (wrong JSON, missing offtake, baseline drift)
+        # from being published. Stdlib only, takes about a second.
+        run: python3 scripts/ci_validate_datajs.py
 
       - name: Stage dashboard files
         run: |

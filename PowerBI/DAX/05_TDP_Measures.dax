@@ -15,7 +15,8 @@ Weighted Distribution = AVERAGE ( 'Fact TDP'[Weighted Distribution] )
 // Velocity
 // NSV divided by TDP: sales per point of distribution.
 Sales per TDP   = DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point
-Offtake per TDP = DIVIDE ( [Total Offtake NSV], [TDP] )
+// MT offtake (Reliance Brand Counter out), same basis as Sales per TDP above.
+Offtake per TDP = DIVIDE ( [Total MT NSV], [TDP] )
 Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
 
 // Growth

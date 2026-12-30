@@ -585,7 +585,7 @@ RETURN
 TY Target = CALCULATE ( SUM ( Targets[Target NSV] ), Targets[FY Year] = "26-27" )
 TY Target (Cr) = DIVIDE ( [TY Target], 10000000 )
 
-FY26 Actual Offtake = CALCULATE ( [Total Offtake NSV], 'Date Table'[FY Year] = "25-26" )
+FY26 Actual Offtake = CALCULATE ( [Total MT NSV], 'Date Table'[FY Year] = "25-26" )
 FY26 Actual Offtake (Cr) = DIVIDE ( [FY26 Actual Offtake], 10000000 )
 
 // ---------- Allocation key = dimension share of FY26 offtake ----------
@@ -651,8 +651,8 @@ Gap vs FY26 = [FY27 Forecast] - [FY26 Actual Offtake]
 Required Growth % = DIVIDE ( [FY27 Forecast] - [FY26 Actual Offtake], [FY26 Actual Offtake] )
 
 // ---------- Accuracy (once FY27 actuals start landing) ----------
-Has Actual = IF ( [Total Offtake NSV] > 0, TRUE (), FALSE () )
-Actual NSV = [Total Offtake NSV]
+Has Actual = IF ( [Total MT NSV] > 0, TRUE (), FALSE () )
+Actual NSV = [Total MT NSV]
 Forecast vs Actual = [Actual NSV] - [Final Forecast]
 // Actual NSV minus Final Forecast, as a % of Final Forecast. Positive means actual is above forecast.
 Forecast vs Actual % = DIVIDE ( [Actual NSV] - [Final Forecast], [Final Forecast] )
@@ -875,7 +875,8 @@ Weighted Distribution = AVERAGE ( 'Fact TDP'[Weighted Distribution] )
 // Velocity
 // NSV divided by TDP: sales per point of distribution.
 Sales per TDP   = DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point
-Offtake per TDP = DIVIDE ( [Total Offtake NSV], [TDP] )
+// MT offtake (Reliance Brand Counter out), same basis as Sales per TDP above.
+Offtake per TDP = DIVIDE ( [Total MT NSV], [TDP] )
 Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
 
 // Growth
@@ -1266,12 +1267,15 @@ SUMX (
 )
 
 // ---------- Secondary / Offtake at the same grain ----------
-Secondary Offtake NSV = [Total Offtake NSV]
+Secondary Offtake NSV = [Total MT NSV]
 Secondary Offtake Qty = [Total Offtake Qty]
 
 // ---------- Article inclusion: offtake this month OR previous month ----------
 // Primary can lead/lag secondary by a month, so an article counts as "active"
 // if it had offtake in the selected month or the one before.
+// Deliberately the raw [Total Offtake NSV]: this is an "any offtake evidence?" test per
+// article, so counter-only sales still count. Counter rows sit under their own chain
+// (Reliance Brand Counter), so a Reliance Retail context never picks them up.
 Article Has Offtake (Curr or Prev) =
 VAR _curr = [Total Offtake NSV]
 VAR _prev = CALCULATE ( [Total Offtake NSV], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
@@ -1461,8 +1465,9 @@ CALCULATE ( CONCATENATEX ( VALUES ( 'Sales Team Mapping'[Sales Person] ), 'Sales
 
 // ---- Missing dimension mapping (months / brand / category) ----
 QC Missing Month Mapping =
-VAR _tgtMonths = CALCULATE ( DISTINCTCOUNT ( Targets[Month] ), Targets[FY Year] = "26-27" )
-VAR _dateMonths = CALCULATE ( DISTINCTCOUNT ( 'Date Table'[Month] ), 'Date Table'[FY Year] = "26-27" )
+VAR _ty = [TY FY Label]
+VAR _tgtMonths = CALCULATE ( DISTINCTCOUNT ( Targets[Month] ), Targets[FY Year] = _ty )
+VAR _dateMonths = CALCULATE ( DISTINCTCOUNT ( 'Date Table'[Month] ), 'Date Table'[FY Year] = _ty )
 RETURN _dateMonths - _tgtMonths
 QC Missing Brand Mapping =
 CALCULATE ( COUNTROWS ( 'Fact Offtake Sales' ),
@@ -1501,6 +1506,10 @@ CALCULATE ( COUNTROWS ( 'Fact Offtake Sales' ),
 // =====================================================================
 
 // ---------- Secondary evidence at the Chain x Brand x Article grain ----------
+// These use the raw [Total Offtake NSV] on purpose: they are evidence at chain grain, and
+// the Reliance Brand Counter rows sit under their own chain ("Reliance Brand Counter"),
+// which Primary never allocates to. Do NOT switch them to [Total MT NSV] (that would drop
+// non-MT chains that legitimately carry offtake evidence).
 Offtake NSV (CBA, M) = [Total Offtake NSV]   // current month, current C/B/A context
 
 Offtake NSV (CBA, M+1) =
@@ -1737,9 +1746,9 @@ Offtake Channel Coverage % =
 //                    then "Qty L". Quantity NEVER borrows the value Cr/L
 //                    thresholds — keep the two unit families separate.
 //
-// All base measures here assume Fact tables in Lakh/units as loaded by the
-// PowerQuery scripts. If your source is already in absolute ₹ (not Lakh),
-// adjust the /10000000 and /100000 divisors accordingly — see DataDictionary.md.
+// All base measures here assume Fact tables in ABSOLUTE RUPEES / units (the model
+// convention, see DataDictionary.md). Offtake NSV arrives in Lakh and is converted
+// x100000 in PowerQuery/11, so the /10000000 (Cr) and /100000 (L) divisors hold.
 // =====================================================================
 
 // ---------- VALUE LABELS (₹ Cr / ₹ L, smart-switch at ₹100 L) ----------
@@ -1753,7 +1762,7 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 Total Primary NSV Value Label =
@@ -1762,16 +1771,17 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
+// Raw all-in offtake (counter included). Headline MT label = [NSV Value Label].
 Total Offtake NSV Value Label =
 VAR v = [Total Offtake NSV]
 RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 Total MRP Sales Value Label =
@@ -1780,7 +1790,7 @@ RETURN
     IF (
         ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 // P&L, Forecast pages: point this at whichever base measure the card uses
@@ -1955,7 +1965,7 @@ VAR v = [On-Invoice Margin Pass-on Value]
 RETURN
     IF ( ABS ( v ) >= 10000000,
         "₹" & FORMAT ( DIVIDE ( v, 10000000 ), "#,0.00" ) & " Cr",
-        "₹" & FORMAT ( v, "#,0.0" ) & " L"
+        "₹" & FORMAT ( DIVIDE ( v, 100000 ), "#,0.0" ) & " L"
     )
 
 // ---------- MoM MOVEMENT (needs the Date Table -> Fact Primary Article relationship) ----------

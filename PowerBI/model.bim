@@ -7646,9 +7646,9 @@
           {
             "name": "FY26 Actual Offtake",
             "expression": [
-              "CALCULATE ( [Total Offtake NSV], 'Date Table'[FY Year] = \"25-26\" )"
+              "CALCULATE ( [Total MT NSV], 'Date Table'[FY Year] = \"25-26\" )"
             ],
-            "description": "[Total Offtake NSV] with the filters changed inside the formula. (meaning not yet documented) Pages: 5. Source: 03_Forecast_Measures.dax"
+            "description": "[Total MT NSV] with the filters changed inside the formula. (meaning not yet documented) Pages: 5. Source: 03_Forecast_Measures.dax"
           },
           {
             "name": "FY26 Actual Offtake (Cr)",
@@ -7783,16 +7783,16 @@
           {
             "name": "Has Actual",
             "expression": [
-              "IF ( [Total Offtake NSV] > 0, TRUE (), FALSE () )"
+              "IF ( [Total MT NSV] > 0, TRUE (), FALSE () )"
             ],
             "description": "Returns a label or flag based on conditions in the formula. (meaning not yet documented) Source: 03_Forecast_Measures.dax"
           },
           {
             "name": "Actual NSV",
             "expression": [
-              "[Total Offtake NSV]"
+              "[Total MT NSV]"
             ],
-            "description": "Calculated from [Total Offtake NSV]. (meaning not yet documented) Source: 03_Forecast_Measures.dax"
+            "description": "Calculated from [Total MT NSV]. (meaning not yet documented) Source: 03_Forecast_Measures.dax"
           },
           {
             "name": "Forecast vs Actual",
@@ -8251,16 +8251,17 @@
           {
             "name": "Sales per TDP",
             "expression": [
-              "DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point"
+              "DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point",
+              "// MT offtake (Reliance Brand Counter out), same basis as Sales per TDP above."
             ],
             "description": "Velocity NSV divided by TDP: sales per point of distribution. Pages: 1; 7; 9; 10. Source: 05_TDP_Measures.dax"
           },
           {
             "name": "Offtake per TDP",
             "expression": [
-              "DIVIDE ( [Total Offtake NSV], [TDP] )"
+              "DIVIDE ( [Total MT NSV], [TDP] )"
             ],
-            "description": "[Total Offtake NSV] divided by [TDP]; blank when the divisor is zero. (meaning not yet documented) Pages: 10. Source: 05_TDP_Measures.dax"
+            "description": "MT offtake (Reliance Brand Counter out), same basis as Sales per TDP above. Pages: 10. Source: 05_TDP_Measures.dax"
           },
           {
             "name": "Primary per TDP",
@@ -8947,9 +8948,9 @@
           {
             "name": "Secondary Offtake NSV",
             "expression": [
-              "[Total Offtake NSV]"
+              "[Total MT NSV]"
             ],
-            "description": "Calculated from [Total Offtake NSV]. (meaning not yet documented) Pages: 2B. Source: 07_PrimaryAllocation_Measures.dax"
+            "description": "Calculated from [Total MT NSV]. (meaning not yet documented) Pages: 2B. Source: 07_PrimaryAllocation_Measures.dax"
           },
           {
             "name": "Secondary Offtake Qty",
@@ -8958,7 +8959,10 @@
               "",
               "// ---------- Article inclusion: offtake this month OR previous month ----------",
               "// Primary can lead/lag secondary by a month, so an article counts as \"active\"",
-              "// if it had offtake in the selected month or the one before."
+              "// if it had offtake in the selected month or the one before.",
+              "// Deliberately the raw [Total Offtake NSV]: this is an \"any offtake evidence?\" test per",
+              "// article, so counter-only sales still count. Counter rows sit under their own chain",
+              "// (Reliance Brand Counter), so a Reliance Retail context never picks them up."
             ],
             "description": "Calculated from [Total Offtake Qty]. (meaning not yet documented) Source: 07_PrimaryAllocation_Measures.dax"
           },
@@ -8971,7 +8975,7 @@
               "",
               "// Primary restricted to active articles (current or previous-month offtake)."
             ],
-            "description": "Primary can lead/lag secondary by a month, so an article counts as \"active\" if it had offtake in the selected month or the one before. Source: 07_PrimaryAllocation_Measures.dax"
+            "description": "Primary can lead/lag secondary by a month, so an article counts as \"active\" if it had offtake in the selected month or the one before. Deliberately the raw [Total Offtake NSV]: this is an \"any offtake evidence?\" test... Source: 07_PrimaryAllocation_Measures.dax"
           },
           {
             "name": "Ship-to Primary NSV (Active Articles)",
@@ -9296,8 +9300,9 @@
           {
             "name": "QC Missing Month Mapping",
             "expression": [
-              "VAR _tgtMonths = CALCULATE ( DISTINCTCOUNT ( Targets[Month] ), Targets[FY Year] = \"26-27\" )",
-              "VAR _dateMonths = CALCULATE ( DISTINCTCOUNT ( 'Date Table'[Month] ), 'Date Table'[FY Year] = \"26-27\" )",
+              "VAR _ty = [TY FY Label]",
+              "VAR _tgtMonths = CALCULATE ( DISTINCTCOUNT ( Targets[Month] ), Targets[FY Year] = _ty )",
+              "VAR _dateMonths = CALCULATE ( DISTINCTCOUNT ( 'Date Table'[Month] ), 'Date Table'[FY Year] = _ty )",
               "RETURN _dateMonths - _tgtMonths"
             ],
             "description": "Multi-step formula (uses VAR); read the DAX file for the steps. (meaning not yet documented) Pages: 5. Source: 08_ForecastQC_Measures.dax"
@@ -9325,7 +9330,7 @@
             "expression": [
               "[Total Offtake NSV]   // current month, current C/B/A context"
             ],
-            "description": "Calculated from [Total Offtake NSV]. (meaning not yet documented) Source: 09_ArticleAllocation_Eligibility.dax"
+            "description": "These use the raw [Total Offtake NSV] on purpose: they are evidence at chain grain, and the Reliance Brand Counter rows sit under their own chain (\"Reliance Brand Counter\"), which Primary never allocates to. Do NOT sw... Source: 09_ArticleAllocation_Eligibility.dax"
           },
           {
             "name": "Offtake NSV (CBA, M+1)",
@@ -9740,7 +9745,7 @@
               "    IF (",
               "        ABS ( v ) >= 10000000,",
               "        \"₹\" & FORMAT ( DIVIDE ( v, 10000000 ), \"#,0.00\" ) & \" Cr\",",
-              "        \"₹\" & FORMAT ( v, \"#,0.0\" ) & \" L\"",
+              "        \"₹\" & FORMAT ( DIVIDE ( v, 100000 ), \"#,0.0\" ) & \" L\"",
               "    )"
             ],
             "description": "Multi-step formula (uses VAR); read the DAX file for the steps. (meaning not yet documented) Source: 11_ExportDisplay_Measures.dax"
@@ -9753,8 +9758,10 @@
               "    IF (",
               "        ABS ( v ) >= 10000000,",
               "        \"₹\" & FORMAT ( DIVIDE ( v, 10000000 ), \"#,0.00\" ) & \" Cr\",",
-              "        \"₹\" & FORMAT ( v, \"#,0.0\" ) & \" L\"",
-              "    )"
+              "        \"₹\" & FORMAT ( DIVIDE ( v, 100000 ), \"#,0.0\" ) & \" L\"",
+              "    )",
+              "",
+              "// Raw all-in offtake (counter included). Headline MT label = [NSV Value Label]."
             ],
             "description": "Multi-step formula (uses VAR); read the DAX file for the steps. (meaning not yet documented) Source: 11_ExportDisplay_Measures.dax"
           },
@@ -9766,10 +9773,10 @@
               "    IF (",
               "        ABS ( v ) >= 10000000,",
               "        \"₹\" & FORMAT ( DIVIDE ( v, 10000000 ), \"#,0.00\" ) & \" Cr\",",
-              "        \"₹\" & FORMAT ( v, \"#,0.0\" ) & \" L\"",
+              "        \"₹\" & FORMAT ( DIVIDE ( v, 100000 ), \"#,0.0\" ) & \" L\"",
               "    )"
             ],
-            "description": "Multi-step formula (uses VAR); read the DAX file for the steps. (meaning not yet documented) Source: 11_ExportDisplay_Measures.dax"
+            "description": "Raw all-in offtake (counter included). Headline MT label = [NSV Value Label]. Source: 11_ExportDisplay_Measures.dax"
           },
           {
             "name": "Total MRP Sales Value Label",
@@ -9779,7 +9786,7 @@
               "    IF (",
               "        ABS ( v ) >= 10000000,",
               "        \"₹\" & FORMAT ( DIVIDE ( v, 10000000 ), \"#,0.00\" ) & \" Cr\",",
-              "        \"₹\" & FORMAT ( v, \"#,0.0\" ) & \" L\"",
+              "        \"₹\" & FORMAT ( DIVIDE ( v, 100000 ), \"#,0.0\" ) & \" L\"",
               "    )",
               "",
               "// P&L, Forecast pages: point this at whichever base measure the card uses",
@@ -9954,7 +9961,7 @@
               "RETURN",
               "    IF ( ABS ( v ) >= 10000000,",
               "        \"₹\" & FORMAT ( DIVIDE ( v, 10000000 ), \"#,0.00\" ) & \" Cr\",",
-              "        \"₹\" & FORMAT ( v, \"#,0.0\" ) & \" L\"",
+              "        \"₹\" & FORMAT ( DIVIDE ( v, 100000 ), \"#,0.0\" ) & \" L\"",
               "    )",
               "",
               "// ---------- MoM MOVEMENT (needs the Date Table -> Fact Primary Article relationship) ----------"

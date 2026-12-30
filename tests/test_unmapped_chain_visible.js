@@ -40,11 +40,11 @@ const { launchChromium } = require('./browser_launch');   // PW_CHROMIUM_PATH ->
       const expected = src.filter(c => (c.v || 0) !== 0).map(c => c.name).sort();   // negatives too (FM-20)
       const shownSum = shown.reduce((a, n) => a + (byName[n] || 0), 0);
       const unmapped = byName['Unmapped Chain'] || 0;
-      return { total, shownSum, unmapped, shown: shown.slice().sort(), expected,
+      return { total, shownSum, unmapped, nShown: shown.length, shown: shown.slice().sort(), expected,
                missing: expected.filter(n => !shown.includes(n)) };
     }, fy);
     check(`${fy}: every non-zero chain is shown`, r.missing.length === 0, r.missing);
-    check(`${fy}: shown chains add up to the FY total`, Math.abs(r.shownSum - r.total) < 0.01,
+    check(`${fy}: shown chains add up to the FY total`, Math.abs(r.shownSum - r.total) <= 0.01 + 0.005 * r.nShown,   // each chain is stored to 2dp, so allow half a unit of rounding per row
           { shown: +r.shownSum.toFixed(2), total: r.total });
     if (r.unmapped > 0) check(`${fy}: Unmapped Chain row is visible`, r.shown.includes('Unmapped Chain'), r.unmapped);
   }

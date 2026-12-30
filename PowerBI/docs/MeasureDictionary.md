@@ -7,8 +7,8 @@ Column meanings are in `DataDictionary.md`; this file covers measures.
 ## Where it stands
 
 - Measures in the model: **563** (10 are hidden helpers that start with `_`).
-- Meaning written in the DAX file: **148** of 563.
-- Measures used on a report page: **257**; of those, meaning written: **72**.
+- Meaning written in the DAX file: **151** of 563.
+- Measures used on a report page: **257**; of those, meaning written: **73**.
 - Owner: **TBD (human)** on every row. Owners come from the business, not from this tool.
 
 `FORMULA_ONLY` means nobody has written what the measure means. The CSV shows a plain
@@ -25,7 +25,7 @@ for the business. The owner should confirm those that sit on a page leadership s
 | Data quality | 49 | 12 | 37 |
 | Distributor secondary | 16 | 0 | 16 |
 | Dynamic drill | 10 | 4 | 6 |
-| Export / display | 6 | 0 | 6 |
+| Export / display | 6 | 1 | 5 |
 | Field parameters | 2 | 0 | 2 |
 | Forecast | 27 | 14 | 13 |
 | Forecast QC | 16 | 3 | 13 |
@@ -34,13 +34,13 @@ for the business. The owner should confirm those that sit on a page leadership s
 | Nielsen market share | 56 | 14 | 42 |
 | P&L | 19 | 5 | 14 |
 | Price / volume | 32 | 9 | 23 |
-| Primary allocation | 52 | 14 | 38 |
+| Primary allocation | 52 | 15 | 37 |
 | Primary target scorecard | 17 | 9 | 8 |
 | Promotions | 19 | 2 | 17 |
 | Q3 target | 6 | 0 | 6 |
 | SIS reconciliation | 16 | 4 | 12 |
 | Store type / pack | 36 | 3 | 33 |
-| TDP / distribution | 28 | 6 | 22 |
+| TDP / distribution | 28 | 7 | 21 |
 | TOT (trade margin) | 19 | 3 | 16 |
 
 ## Page measures still without a written meaning
@@ -223,7 +223,6 @@ These are on a report page but have no comment above them in the DAX file. Fix t
 | ACV % | TDP / distribution | 10 TDP Distribution Analysis; 11 Raw Data Export View |
 | AIC | TDP / distribution | 10 TDP Distribution Analysis; 11 Raw Data Export View |
 | Numeric Distribution | TDP / distribution | 10 TDP Distribution Analysis |
-| Offtake per TDP | TDP / distribution | 10 TDP Distribution Analysis |
 | TDP | TDP / distribution | 7 SKU / Article Performance; 9 Nielsen Market Share MoM (+2) |
 | TDP Contribution % | TDP / distribution | 10 TDP Distribution Analysis |
 | TDP Opportunity Quadrant | TDP / distribution | 7 SKU / Article Performance; 10 TDP Distribution Analysis |

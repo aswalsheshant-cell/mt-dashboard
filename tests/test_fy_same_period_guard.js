@@ -108,9 +108,13 @@ function approxEqual(a, b, eps = 0.01) { return Math.abs(a - b) < eps; }
     const tableText = document.querySelector('#tab-comparison table tbody')?.innerText || '';
     const idx = tableText.indexOf('Face Cleanser');
     const faceCleanserRow = idx >= 0 ? tableText.slice(idx, idx + 120).replace(/\s+/g, ' ') : '';
-    return { fyA, fyB, sharedCount: sharedMonths ? sharedMonths.size : null, noteShown, faceCleanserRow, hasFace: tableText.includes('Face Cleanser') };
+    // Expected shared months, worked out from the raw records (not by the guard): the months both FYs have.
+    // This grows by one each time a new FY27 month lands, so it must not be a typed-in number.
+    const mA = new Set(recs.filter(r => r.FY === fyA).map(r => r.Month)), mB = new Set(recs.filter(r => r.FY === fyB).map(r => r.Month));
+    const expectedShared = [...mA].filter(m => mB.has(m)).length;
+    return { fyA, fyB, expectedShared, sharedCount: sharedMonths ? sharedMonths.size : null, noteShown, faceCleanserRow, hasFace: tableText.includes('Face Cleanser') };
   });
-  check('test_live_data_fy26_fy27_restricts_to_5_shared_months', liveCheck.sharedCount === 5, liveCheck);
+  check('test_live_data_fy26_fy27_restricts_to_shared_months', liveCheck.expectedShared >= 5 && liveCheck.expectedShared < 12 && liveCheck.sharedCount === liveCheck.expectedShared, liveCheck);
   check('test_live_data_disclosure_note_shown', liveCheck.noteShown, liveCheck);
   check('test_live_data_face_cleanser_present', liveCheck.hasFace, liveCheck);
   check('test_live_data_face_cleanser_shows_correct_positive_growth',
