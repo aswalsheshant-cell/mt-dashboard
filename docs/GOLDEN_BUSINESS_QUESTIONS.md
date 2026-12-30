@@ -63,7 +63,7 @@ zero, never invent an expected value.** Every BLOCKED row below states exactly w
 | Business definition | `OFFTAKE_NSV` — SUM of monthly chain-store-article extracts, RBC isolated |
 | Authoritative source | `offtake_block()`/`offtake_rebuild_block()` |
 | Grain | Month × Chain × Article |
-| PUBLISHED DATA | **`19044.99`** (`offtake.total_fy27`), months `['Apr-26'..'Aug-26']` |
+| PUBLISHED DATA | **`18971.69`** (`offtake.total_fy27`), months `['Apr-26'..'Aug-26']`. Restated 2026-10-04 from 19044.99 when the Aug-26 store-wise file was re-supplied (Reliance, Dmart, Apollo restated down; Vmm and V-Mart added); see `config/data_source_registry.yml` `offtake_aug26_storewise_refresh` |
 | RAW DATA | `docs/DATA_AVAILABILITY_MATRIX.md`: "Rs19,044.99L across 5 months; Jul'26 ex-RBC = Rs36.21 Cr, matches independently supplied Rs36.18 Cr benchmark" — real, external benchmark match already documented |
 | POWER BI MODEL | BLOCKED: NO_LIVE_WORKSPACE_ACCESS |
 | DASHBOARD | NOT_INDEPENDENTLY_VERIFIED_THIS_PASS |
@@ -79,8 +79,8 @@ zero, never invent an expected value.** Every BLOCKED row below states exactly w
 |---|---|
 | Business definition | `PRIMARY_OFFTAKE_GAP` — computed only on the matched-chain universe, never blended with unmatched chains |
 | Authoritative source | `primary_offtake_gap_block()` |
-| PUBLISHED DATA | By month: Apr +1488.35, May +396.32, Jun +326.92, Jul +1299.84, **Aug −316.83** (Offtake > Primary that month) — real, signed values, not smoothed |
-| Comparability disclosure (already in the data itself) | `"COMPARABLE: FY27 Primary = MT channel only (eB2B and SIS taken out; Nykaa (FSN) bills eB2B so it is out too). Offtake = MT chains with Nykaa (FSN) taken out ..."` (FY27 gap = 3,065.78 L, MT Primary 21,075.63 vs Offtake 18,009.85; `NOT_FULLY_COMPARABLE` is still emitted if the MT-only series is missing) — this is the published payload's own field, not this document's interpretation |
+| PUBLISHED DATA | By month: Apr +1488.35, May +396.32, Jun +326.92, Jul +1299.84, **Aug −243.53** (Offtake > Primary that month) — real, signed values, not smoothed |
+| Comparability disclosure (already in the data itself) | `"NOT_FULLY_COMPARABLE: FY27 Primary total still includes EB2B/SIS (~5.2% of FY27 Primary); Offtake is MT-only by construction. Shown for trend direction, not as a precise like-for-like ratio."` — this is the published payload's own field, not this document's interpretation |
 | POWER BI MODEL | BLOCKED — and per `docs/METRIC_REGISTRY.md`'s own finding, even if reachable, the DAX version would be **wrong to trust as-is**: `01_CoreMeasures.dax`'s gap measure subtracts raw totals without the matched-universe restriction Python applies (classified `DIFFERENT`, not `PARTIAL`, in that registry) |
 | DASHBOARD | NOT_INDEPENDENTLY_VERIFIED_THIS_PASS |
 | Tolerance | N/A — directional metric, disclosed as such |
@@ -111,8 +111,8 @@ brand; Mamaearth is reported as the leadership-relevant instance.
 
 | Field | Value |
 |---|---|
-| PUBLISHED DATA (`primary.by_brand`, FY26) | Mamaearth **27179.45**, The Derma Co 4938.41, Aqualogica 634.43, BBlunt 104.38, Dr. Sheth's 31.45, Lumineve 0.00, Staze 7.69, Pure Origin 4.55 (INR Lakh) |
-| Sum check | 27179.45+4938.41+634.43+104.38+31.45+0+7.69+4.55 = **32,900.36** — matches `primary_nsv_fy26` baseline (`config/baselines.json`, Rs32,900.36L) **exactly** — verified in this pass, not assumed |
+| PUBLISHED DATA (`primary.by_brand`, FY26, MT basis since 2026-10-08) | Mamaearth **25593.61**, The Derma Co 4458.81, Aqualogica 524.33, BBlunt 93.18, Dr. Sheth's 10.52, Lumineve 0.00, Staze 0.00, Pure Origin 4.55 (INR Lakh); the all-channel figures (Mamaearth 27179.45 etc., total 32,900.36) are in `primary.fy26_all_channel` |
+| Sum check | 25593.61+4458.81+524.33+93.18+10.52+0+0+4.55 = **30,685.00**, matching the `primary_nsv_fy26` baseline (`config/baselines.json`, Rs30,684.99L, MT basis) to rounding (0.01 L); the all-channel sum 32,900.36 is the separate `primary_nsv_fy26_all_channel` baseline |
 | POWER BI MODEL | BLOCKED: NO_LIVE_WORKSPACE_ACCESS |
 | DASHBOARD | NOT_INDEPENDENTLY_VERIFIED_THIS_PASS |
 | Tolerance | Exact (frozen_history) |

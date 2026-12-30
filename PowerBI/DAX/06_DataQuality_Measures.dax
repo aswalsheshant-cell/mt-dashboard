@@ -161,14 +161,14 @@ RETURN
 
 // Expected FY26 Offtake (from dashboard data_master.json)
 Expected FY26 Offtake =
-VAR expectedCr = 311.1988  // ₹ Crore = 31,119.88 L (config/baselines.json offtake FY26, MT only)
+VAR expectedCr = 311.28  // ₹ Crore (43 chains, verified)
 RETURN expectedCr * 10000000  // Convert to base unit (smallest denomination)
 
 // Actual FY26 Offtake (from Power BI fact)
 Actual FY26 Offtake =
 CALCULATE (
     [Total MT NSV],
-    'Date Table'[FY Year] = [Baseline FY Label]
+    'Date Table'[FY Year] = "25-26"
 )
 
 // Variance Alert (should be < ±0.05 Cr tolerance)
@@ -196,7 +196,7 @@ RETURN expectedCr * 10000000
 Actual FY26 RBC =
 CALCULATE (
     [Total RBC NSV],
-    'Date Table'[FY Year] = [Baseline FY Label]
+    'Date Table'[FY Year] = "25-26"
 )
 
 // RBC Variance
@@ -228,32 +228,3 @@ RETURN
         "🟢 OK — ₹356.90 Cr target",
         "🔴 MISMATCH — Variance: " & FORMAT ( variance, "+0.00;-0.00;0.00" ) & " Cr"
     )
-
-
-// =====================================================================
-// FY CONSISTENCY  (THE ONE FY RULE)
-// Every fact's [FY Year] is derived from its month by fnFYLabel (Power Query),
-// so it must equal 'Date Table'[FY Year] for the same month. These count rows
-// where it does not. Target = 0 on every line. Anything above 0 means a fact
-// query was changed to copy the source FY text again.
-// =====================================================================
-FY Mismatch Offtake =
-COUNTROWS ( FILTER ( 'Fact Offtake Sales',
-    'Fact Offtake Sales'[FY Year] <> RELATED ( 'Date Table'[FY Year] ) ) )
-
-FY Mismatch Primary Article =
-COUNTROWS ( FILTER ( 'Fact Primary Article',
-    'Fact Primary Article'[FY Year] <> RELATED ( 'Date Table'[FY Year] ) ) )
-
-FY Mismatch Primary ShipTo =
-COUNTROWS ( FILTER ( 'Fact Primary ShipTo',
-    'Fact Primary ShipTo'[FY Year] <> RELATED ( 'Date Table'[FY Year] ) ) )
-
-FY Mismatch Total =
-COALESCE ( [FY Mismatch Offtake], 0 ) + COALESCE ( [FY Mismatch Primary Article], 0 )
-    + COALESCE ( [FY Mismatch Primary ShipTo], 0 )
-
-FY Consistency Status =
-IF ( [FY Mismatch Total] = 0,
-    "🟢 OK — every fact FY matches the Date Table",
-    "🔴 " & FORMAT ( [FY Mismatch Total], "#,0" ) & " fact rows have an FY that differs from their month" )

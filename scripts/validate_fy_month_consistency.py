@@ -9,13 +9,15 @@ Checks (stdlib only, no pandas):
      FY on each row must be the FY of that row's month. Reports the label
      FORMATS seen too (FY'25-26 / FY26 / FY_24-25 / 25-26 ...) because mixed
      text formats are what break a slicer even when the year is right --
-     Power Query now derives [FY Year] from the month, so formats in raw files
-     are informational.
-  2. data.js: every months_fyNN / month_labels list holds only months of that FY.
-  3. Power Query: every fact query that carries [FY Year] derives it with
-     fnFYLabel (not copied from the source).
+     Power Query derives [FY Year] from the month for the fact queries below,
+     so formats in raw files are informational.
+  2. data.js: every months_fyNN list holds only months of that FY.
+  3. Power Query: the fact queries in FACT_QUERIES derive [FY Year] with
+     fnFYLabel (not copied from the source) and must stay that way.
+     Other queries that still carry a copied [FY Year] are listed as
+     INFORMATION (not a failure) so they stay visible.
 
-Exit 0 = clean, 1 = a month sits in the wrong FY or a fact query copies FY.
+Exit 0 = clean, 1 = a month sits in the wrong FY or a fact query copies FY again.
 Usage: python scripts/validate_fy_month_consistency.py [--root .]
 """
 import argparse
@@ -28,6 +30,8 @@ from pathlib import Path
 MON = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 FY_COLS = {"fy", "fy year", "fy_derived", "fiscal year"}
 MONTH_COLS = {"monthstart", "month", "source_month", "monthstartcalc"}
+# Fact queries that derive [FY Year] from their month with fnFYLabel. A query is added
+# here when it is converted; it can then never silently go back to copying source text.
 FACT_QUERIES = ["10_Fact_PrimarySales", "11_Fact_OfftakeSales", "13_Fact_Nielsen",
                 "14_Fact_TDP", "15_Fact_PrimaryShipTo", "16_Fact_PrimaryArticle"]
 
@@ -112,16 +116,32 @@ def check_datajs(path):
 
 
 def check_powerquery(root):
+    """Failures only: a required fact query that no longer derives [FY Year] with fnFYLabel."""
     bad = []
     fn = Path(root, "PowerBI", "PowerQuery", "02_fnFYLabel.pq")
     if not fn.exists():
         return ["PowerBI/PowerQuery/02_fnFYLabel.pq is missing"]
     for name in FACT_QUERIES:
         p = Path(root, "PowerBI", "PowerQuery", name + ".pq")
+        if not p.exists():
+            bad.append(f"PowerBI/PowerQuery/{name}.pq is missing")
+            continue
         s = p.read_text(encoding="utf-8")
         if "fnFYLabel(" not in s or not re.search(r"\nin\s+FYDerived\s*\Z", s):
             bad.append(f"{p.relative_to(root)}: [FY Year] must be derived with fnFYLabel (final step FYDerived)")
     return bad
+
+
+def powerquery_still_copying(root):
+    """Information: other queries that carry [FY Year] but do not derive it with fnFYLabel."""
+    out = []
+    for p in sorted(Path(root, "PowerBI", "PowerQuery").glob("*.pq")):
+        if p.stem in FACT_QUERIES or p.stem == "02_fnFYLabel":
+            continue
+        s = p.read_text(encoding="utf-8")
+        if "FY Year" in s and "fnFYLabel(" not in s:
+            out.append(p.stem)
+    return out
 
 
 def main(argv=None):
@@ -135,6 +155,10 @@ def main(argv=None):
     allfmt = sorted({x for v in fmts.values() for x in v})
     print(f"CSV rows checked: {n} | FY label formats seen: {allfmt}")
     print(f"data.js month labels checked: {d_n}")
+    still = powerquery_still_copying(root)
+    if still:
+        print(f"INFO: {len(still)} other Power Query file(s) still copy [FY Year] from the source "
+              f"(not failing): {', '.join(still)}")
     bad = c_bad + d_bad + q_bad
     for b in bad[:40]:
         print("FAIL", b)

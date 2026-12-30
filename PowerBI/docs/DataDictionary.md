@@ -4,6 +4,8 @@ These are the canonical column names used across the model. **Do not rename**
 the ones marked 🔒 — Power Query matches by name and renaming breaks refresh.
 Column → table → type → meaning.
 
+> Measures (not columns) are listed in `MeasureDictionary.md` / `MeasureDictionary.csv`, generated from the DAX files.
+
 ## Identity / time
 | Column | Type | Meaning |
 |---|---|---|
@@ -54,7 +56,7 @@ Column → table → type → meaning.
 |---|---|---|
 | 🔒 Primary NSV | number | Primary net sales value (₹). |
 | 🔒 Primary Qty | number | Primary units. |
-| 🔒 Offtake NSV | number | Offtake / secondary net sales value (₹, absolute rupees). Source files carry it in Lakh; Power Query 11 multiplies by 100000 on load. |
+| 🔒 Offtake NSV | number | Offtake / secondary net sales value (₹). |
 | 🔒 Offtake Qty | number | Offtake units. |
 | MRP Sales | number | Sales at MRP (gross proxy). |
 

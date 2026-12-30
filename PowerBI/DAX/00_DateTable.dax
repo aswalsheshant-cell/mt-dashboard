@@ -6,7 +6,7 @@
 // =====================================================================
 Date Table =
 VAR _Start = DATE(2024, 4, 1)        // first day of earliest FY you report
-VAR _End   = DATE(YEAR(TODAY()) + IF(MONTH(TODAY()) >= 4, 2, 1), 3, 31)  // end of the FY after the current one (Oct-26 -> 31-Mar-28), rolls itself
+VAR _End   = DATE(YEAR(TODAY()) + IF(MONTH(TODAY()) >= 4, 2, 1), 3, 31)  // end of the FY AFTER the current one (Dec-26 -> 31-Mar-28); rolls itself, no yearly edit
 RETURN
 ADDCOLUMNS(
     CALENDAR(_Start, _End),
@@ -19,10 +19,8 @@ ADDCOLUMNS(
     "FY Year",
         VAR y = YEAR([Date])
         RETURN IF(MONTH([Date]) >= 4,
-                 FORMAT(y, "00") & "-" & FORMAT(y + 1 - 2000, "00"),
-                 FORMAT(y - 1, "00") & "-" & FORMAT(y - 2000, "00")),
-    // Same tag the HTML dashboard uses (FY name = ENDING calendar year): Apr-26..Mar-27 = FY27
-    "FY Tag",          "FY" & FORMAT(MOD(IF(MONTH([Date]) >= 4, YEAR([Date]) + 1, YEAR([Date])), 100), "00"),
+                 FORMAT(MOD(y, 100), "00") & "-" & FORMAT(MOD(y + 1, 100), "00"),
+                 FORMAT(MOD(y - 1, 100), "00") & "-" & FORMAT(MOD(y, 100), "00")),
     "Quarter",
         VAR fm = IF(MONTH([Date]) >= 4, MONTH([Date]) - 3, MONTH([Date]) + 9)
         RETURN "Q" & ROUNDUP(fm / 3, 0),
@@ -45,3 +43,4 @@ ADDCOLUMNS(
 //   Date Table[MonthStart] -> Fact TDP[MonthStart]
 //   Date Table[MonthStart] -> Targets[MonthStart]
 // -----------------------------------------------------------------
+

@@ -6,7 +6,7 @@
 // Article / Pack-size level. This query just lands the per-SKU ACV %.
 // =====================================================================
 let
-    Source = fnCombineFolder(pRootFolder & "\RawDataFolders\TDP_Monthly"),
+    Source = fnCombineFolder(pRootFolder & "\RawDataFolders\TDP_Monthly", null, {"Month", "FY Year", "Chain", "Zone", "State", "Brand", "Category", "Sub-category", "Pack Size", "Article Code", "Article Description", "ACV %", "AIC", "Numeric Distribution", "Weighted Distribution", "Data Source Name"}),
     Typed = Table.TransformColumnTypes(Source, {
         {"Month", type text},
         {"FY Year", type text},
@@ -38,10 +38,9 @@ let
                 [Jan=1,Feb=2,Mar=3,Apr=4,May=5,Jun=6,Jul=7,Aug=8,Sep=9,Oct=10,Nov=11,Dec=12], m, null)
         in if monthNum = null then null else #date(2000 + Number.FromText(yy), monthNum, 1),
         type date),
-
-    // FY Year is DERIVED from the month (MonthStart) with fnFYLabel -- never copied from
-    // the source file -- so it always matches 'Date Table'[FY Year]. Falls back to
-    // the source text only when the month itself is missing.
+    // FY Year is DERIVED from the month (MonthStart) with fnFYLabel (THE ONE FY RULE) -- never
+    // copied from the source file -- so it always matches 'Date Table'[FY Year] and FY28+
+    // appears on its own. Falls back to the source text only when the month itself is missing.
     FYNew = Table.AddColumn(AddMonthStart, "FY Year New",
         each if [MonthStart] = null then [FY Year] else fnFYLabel([MonthStart]), type text),
     FYDropOld = Table.RemoveColumns(FYNew, {"FY Year"}),

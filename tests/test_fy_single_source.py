@@ -6,6 +6,7 @@
 * The validator passes on the real repo, and FAILS on a month filed under the
   wrong FY or a fact query that copies FY text from the source.
 """
+import re
 import shutil
 import sys
 import tempfile
@@ -38,6 +39,22 @@ class FormulaAgreesWithPipeline(unittest.TestCase):
         self.assertEqual(m_label(2026, 4), "26-27")
         self.assertEqual(m_label(2027, 4), "27-28")   # FY28 works with no code change
 
+    def test_power_query_formula_is_the_same_arithmetic(self):
+        """02_fnFYLabel.pq itself: start year = year when month >= 4, else year - 1; no year typed."""
+        src = (REPO / "PowerBI" / "PowerQuery" / "02_fnFYLabel.pq").read_text(encoding="utf-8")
+        body = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("//"))
+        self.assertIn("startYear = if m >= 4 then y else y - 1", body)
+        self.assertEqual([], re.findall(r"\b20[2-9]\d\b", body), "no calendar year may be typed in the function")
+
+
+class DateTableRollsItself(unittest.TestCase):
+    def test_end_date_is_not_a_typed_year(self):
+        src = (REPO / "PowerBI" / "DAX" / "00_DateTable.dax").read_text(encoding="utf-8")
+        end = next(l for l in src.splitlines() if l.startswith("VAR _End"))
+        code = end.split("//")[0]
+        self.assertIn("TODAY()", code)
+        self.assertEqual([], re.findall(r"\b20[2-9]\d\b", code), "the Date Table end must roll, not be typed")
+
 
 class ValidatorOnRepo(unittest.TestCase):
     def test_repo_is_clean(self):
@@ -45,6 +62,11 @@ class ValidatorOnRepo(unittest.TestCase):
 
     def test_power_query_facts_derive_fy(self):
         self.assertEqual([], v.check_powerquery(REPO))
+
+    def test_every_listed_fact_query_ends_in_the_derived_step(self):
+        for name in v.FACT_QUERIES:
+            s = (REPO / "PowerBI" / "PowerQuery" / (name + ".pq")).read_text(encoding="utf-8")
+            self.assertRegex(s, r"\nin\s+FYDerived\s*\Z", name)
 
 
 class ValidatorCatchesDefects(unittest.TestCase):
@@ -87,6 +109,13 @@ class ValidatorCatchesDefects(unittest.TestCase):
         for q in v.FACT_QUERIES:
             (pq / (q + ".pq")).write_text("let\n  S = 1\nin\n  S\n", encoding="utf-8")
         self.assertEqual(len(v.FACT_QUERIES), len(v.check_powerquery(d)))
+
+    def test_other_queries_that_still_copy_fy_are_listed_but_do_not_fail(self):
+        d = self._tmp_repo()
+        pq = d / "PowerBI" / "PowerQuery"
+        (pq / "99_Fact_New.pq").write_text('let\n  T = {"FY Year", type text}\nin\n  T\n', encoding="utf-8")
+        (pq / "98_Fact_Done.pq").write_text('let\n  T = fnFYLabel(x) // FY Year\nin\n  T\n', encoding="utf-8")
+        self.assertEqual(["99_Fact_New"], v.powerquery_still_copying(d))
 
 
 if __name__ == "__main__":

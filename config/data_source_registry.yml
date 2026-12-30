@@ -98,7 +98,7 @@ datasets:
     source_type: "CSV, one file per month, invoice-line grain"
     grain: "invoice line (month x customer x article)"
     date_min: "2025-04"
-    date_max: "DISCOVER AT RUNTIME -- 16 files present as of 2026-09-13, newest primary_article_Jul_26.csv"
+    date_max: "DISCOVER AT RUNTIME -- newest primary_article_Sep_26.csv (2026-10-16, built by scripts/ingest_primary_month_xlsx.py; local only, restricted source)"
     financial_years: ["FY25", "FY26", "FY27"]
     primary_keys: ["Inv No.", "Article Code"]
     important_columns: ["Inv. Net value(LOC)", "Chain name for Dashboard", "PO Type", "brand", "sub_category", "EAN No.", "FY", "Month"]
@@ -116,6 +116,49 @@ datasets:
       "Chain name" column on the newer ad-hoc Aug'26 upload below -- see
       primary_aug26_adhoc's notes and docs/BUSINESS_LOGIC_REGISTRY.md BL-02
       before comparing chain-level cuts across the two.
+
+  chain_wise_primary_dump:
+    business_name: "Chain-wise primary dump (business-maintained chain split of primary, Bill-to x Brand x Month x Chain)"
+    source_path: "PowerBI/SeedData/Mapping/ChainWisePrimarySale_Dump_Snapshot.csv"
+    source_type: "CSV snapshot, sha256-pinned in PowerBI/SeedData/DIST/ChainAllocationWeights_provenance.json"
+    grain: "Bill-to customer x Brand x Month x Chain (NSV in INR Lakh)"
+    date_min: "2024-04"
+    date_max: "2026-08 (Sep'26 not in this snapshot)"
+    financial_years: ["FY25", "FY26", "FY27"]
+    primary_keys: ["Month", "Bill to customer", "Brand", "Chain Name"]
+    important_columns: ["Month", "Bill to customer", "Brand", "Chain Name", "NSV"]
+    business_owner: "MT Channel Analyst Lead"
+    refresh_frequency: "Monthly, as the owner's chain-wise primary pivot is updated"
+    validation_status: VALIDATED
+    source_priority: SOURCE_OF_TRUTH
+    fallback_source: "PowerBI/RawDataFolders/Primary_ShipTo_Monthly/Primary_ShipTo_FY25-26_to_May26.csv"
+    existing_pipeline: "scripts/build_dashboard_data.py load_chain_dump_weights() (allocation weights for PO Type='Dist.' rows when Dist_primary_cont_based_on_secondary_MOM.xlsx is absent)"
+    downstream_outputs: ["dashboard/data.js detail_meta.fyx_primary.by_chain / alloc", "PowerBI/SeedData/DIST/ChainAllocationWeights.csv (B2 governed subset)"]
+    last_validated: "2026-10-17: a chain-by-chain pivot of this file equals the owner's MoM chain-wise primary for Apr'25, Apr'26 and May'26 (42/42 chains within 0.02 L; only the SIS accounts Azorte and Shoppers Stop differ, the pivot excludes SIS). Applied to the article-wise primary, FY27 Apr-Aug'26 chain totals tie to it within 0.77 L in total (was 473.67 L with the Primary_ShipTo fallback)."
+    modification_allowed: false
+    notes: >
+      New-data-source checklist (CLAUDE.md): (1) grain Bill-to x Brand x Month x
+      Chain. (2) business date = Month label (Apr'26 style). (3) parsed by
+      _month_period(). (4) FY by THE ONE FY RULE from the month. (5) not
+      effective-dated: a month the snapshot lacks falls to the allocator's
+      nearest-month rule (QC-tagged 'Mapped (nearest ...)', never silent).
+      (6) covers Apr'24-Aug'26 except gaps; Sep'26 must be supplied by the owner
+      as an addition, never by editing this snapshot. (7) duplicate risk: ship-to
+      naming variants of one distributor are merged through
+      PowerBI/SeedData/Mapping/ShipTo_Family_Aliases.csv (PROPOSED, owner to
+      confirm). (8) feeds FY27 chain primary on the HTML dashboard. (9) tests:
+      tests/test_chain_dump_allocation.py. (10) a new month needs rows appended
+      for that month; nothing is hardcoded to Aug'26.
+      Months newer than the snapshot go in
+      PowerBI/SeedData/Mapping/ChainWisePrimarySale_Dump_Additions.csv (same columns;
+      a month there replaces that month; the snapshot is never edited).
+      Control: PowerBI/SeedData/Mapping/Chain_Primary_MoM_Control_Apr25_Sep26.csv is the
+      owner's MoM chain-wise primary pivot (Direct/Dist. x Channel x Chain x Month,
+      INR Lakh, all channels incl. SIS, Apr'25-Sep'26, supplied 2026-10-17). The snapshot
+      equals it for Apr'25-Aug'26 (501 chain-months, max difference 0.014 L). Check any
+      dashboard with scripts/reconcile_chain_primary_to_control.py.
+      Primary (all chains, never excluded) is split, not filtered: the Reliance
+      Brand Counter rule does not apply here.
 
   primary_aug26_adhoc:
     business_name: "Primary NSV -- Aug'26 ad-hoc raw invoice upload (pre-watch-folder)"
@@ -141,10 +184,12 @@ datasets:
       sums to ~Rs38.72 Cr; Aug26_primary_detailed.csv (article-grain, the one
       the readiness gate consumes) sums to Rs36.58 Cr, corroborated three
       independent ways (chain_summary.csv, zone_summary.csv, metrics.json).
-      The ~Rs2.1 Cr gap between the two files is an UNRESOLVED SOURCE_CONFLICT
-      (see docs/DATA_LINEAGE.md) -- not picked as "whichever passes"; flagged,
-      not silently resolved. Use Aug26_primary_detailed.csv until the
-      discrepancy is explained.
+      The ~Rs2.1 Cr gap (Rs213.30L) is RECONCILED as of 2026-10-10 (see
+      docs/DATA_LINEAGE.md): MRN returns Rs116.50L + 350 cancelled-invoice
+      reversals Rs96.80L (MT only). The customer-grain file is gross of both.
+      Use Aug26_primary_detailed.csv (net). Owner confirmation of the source
+      choice is still welcome. Do not load the customer-grain file into
+      PowerBI/RawDataFolders/Primary_Article_Monthly (double count, wrong columns).
       "Chain name" (lowercase n) is a THIRD schema variant of the Primary
       file family -- added as an alias in scripts/aug26_data_readiness_gate.py
       PRIMARY_SCHEMA_ALIASES on 2026-09-13.
@@ -747,9 +792,63 @@ datasets:
       erroring, so a real regression in an environment that DOES have this
       source isn't masked by tests that can never pass without it.
 
+  nielsen_market_share_monthly:
+    business_name: "Nielsen Retail Intelligence -- Facewash and Shampoo market share, IN URB MT (Sales Value in Rs Crore)"
+    source_path: "data/nielsen/Nielsen_*_Aug26.csv (extracted from Nielson_FW_Report_Aug26.xlsb and Nielson_Shampoo_Report_Aug26.xlsb, which stay outside Git)"
+    source_type: "xlsb workbooks -> CSV via scripts/extract_nielsen_report.py"
+    grain: "market x fact x brand x month (snapshot); category / Mamaearth x base pack (pack sheets)"
+    date_min: "2023-08"
+    date_max: "2026-08"
+    financial_years: ["FY24", "FY25", "FY26", "FY27"]
+    important_columns: ["Markets", "Facts", "Products", "monthly columns Aug 23..Aug 26"]
+    business_owner: "MT leadership analytics (Nielsen pull)"
+    refresh_frequency: "Monthly, when the new Nielsen workbooks arrive"
+    validation_status: VALIDATED
+    source_priority: SOURCE_OF_TRUTH
+    existing_pipeline: "scripts/extract_nielsen_report.py -> scripts/build_nielsen_payload.py -> data/nielsen_<mon>26.json -> scripts/build_nielsen_dashboard.py"
+    downstream_outputs: ["Nielsen market-share dashboard (templates/dashboard_template.html)", "dashboard/nielsen.js -> MT dashboard Demand & S&OP > Market Share", "PowerBI/SeedData/Nielsen (scripts/build_nielsen_powerbi_seed.py), copied into RawDataFolders/Nielsen_Monthly and Nielsen_Pack_Monthly"]
+    last_validated: "2026-10-04"
+    modification_allowed: false
+    notes: >
+      Market is the workbook's own IN URB MT, not all-India and not the
+      internal MT offtake universe, so Nielsen share is not comparable to
+      internal Offtake_Monthly. Both categories are Aug 26. Mamaearth
+      Facewash 36-month value tie-out to Mamaearth_FW_Monthly_Trend.csv had
+      0 mismatches. Pack sheets: Facewash has value; Shampoo has volume only.
+      Replaces the May 2026 shampoo slide figures, which did not tie to the
+      workbook.
+
+  store_city_master:
+    business_name: "Store master with city details -- chain-wise store list Jan-Jun 26, plus stores added from the monthly offtake files"
+    source_path: "PowerBI/SeedData/Masters/Store_City_Master.csv (built by scripts/build_store_city_master.py from Final_Jan26_to_June26_chainwise_storelist.xlsb, which stays outside Git)"
+    source_type: "xlsb workbook -> CSV; offtake store x article CSVs for new stores"
+    grain: "one row per store (Store Key = chain + site code)"
+    financial_years: ["FY26", "FY27"]
+    primary_keys: ["Store Key"]
+    important_columns: ["Chain Name", "Site Code", "Store Name", "Zone", "State", "City Final", "Visit City", "Visit Status", "Nearest Listed City"]
+    business_owner: "MT leadership analytics (store master)"
+    refresh_frequency: "Monthly, or when new stores appear (Master_Gaps sheet of the city workbook lists them)"
+    validation_status: VALIDATED
+    source_priority: SOURCE_OF_TRUTH
+    existing_pipeline: "scripts/build_store_city_master.py -> scripts/build_visit_city_plan.py -> data/nielsen/Visit_Cities_<label>.json -> dashboards"
+    downstream_outputs: ["Nielsen dashboard Chains & Packs (visit cities)", "dashboard/nielsen.js", "PowerBI query 49 Store City Master, 50 Visit City List", "city beat workbook (not committed)"]
+    last_validated: "2026-10-04"
+    modification_allowed: false
+    notes: >
+      No employee, SO or ASE columns. City Final uses the master city when it is a city the offtake files also use,
+      else the offtake city (the store list holds localities for some chains, for example Frankros). Visit Status:
+      One row per store; one standard spelling per chain (scripts/visit_cities.py CHAIN_STANDARD) and per state; the build stops on any
+      QC error (Store_City_Master_QC.csv). Chain x city totals with no store code or name are not stores (workbook sheet Chain_City_Totals).
+      One store = one row: the same chain + store name + city under more than one code (a re-coded store, a case-only spelling) is merged, the other
+      codes are in "Other Site Codes" and Store_Key_Aliases.csv, and offtake sales follow the alias (scripts/visit_cities.py load_aliases). Where the name is
+      only the town and the retailer's own list holds more than one such store, they stay separate and the code goes into the name.
+      Considered (Thane and Navi Mumbai count as Mumbai, owner decision 2026-10-04) / Near listed city (Mohali, Panchkula, Ernakulam, Howrah -> nearest listed city) /
+      Not considered / City not available. About 61% of Apr-Aug NSV matches a store in the Jan-Jun file; the rest are new
+      stores added from the offtake files. Reliance (non-counter) has store names in Apr-Jun only; Jul-Aug is state level.
+
   offtake_fy26_store_article:
     business_name: "Offtake NSV -- FY26 (Apr'25-Mar'26) store x article grain, requested for Same-Store Growth"
-    source_path: null
+    source_path: "data/raw_drops/offtake_fy26/<Mon'YY>/<chain>.csv as supplied (Oct25_to_Mar26.zip, Apr25_to_Sept25.zip; ignored folder, outside Git) -> scripts/clean_offtake_fy26_store_article.py -> data/offtake_fy26/Store_Month_NSV_FY26.csv (tracked store x month aggregate) and local clean monthly files"
     source_type: "CSV expected, same shape as offtake_article_fy27_patch"
     grain: "month x store x article x chain (Month, Store Code, Article, Chain)"
     date_min: "2025-04"
@@ -759,12 +858,12 @@ datasets:
     important_columns: ["Units", "NSV", "Store Name", "State", "City"]
     business_owner: "whoever supplies the monthly Offtake_Monthly/offtake_store_article_*.csv drops (same ownership as offtake_article_fy27_patch)"
     refresh_frequency: "One-off backfill once supplied, then N/A (a single historical FY, not an ongoing monthly feed like FY27)"
-    validation_status: MISSING
+    validation_status: PARTIAL
     source_priority: SOURCE_OF_TRUTH
     fallback_source: null
     existing_pipeline: "scripts/store_history_readiness.py (classify_source() / validate_store_history() -- built and tested against synthetic fixtures only, not yet run against a real file)"
-    downstream_outputs: []
-    last_validated: "2026-09-21 (classify_source() confirms no candidate file anywhere in the repo resolves to SOURCE_AUTHENTICATED)"
+    downstream_outputs: ["data/offtake_fy26/Store_Month_NSV_FY26.csv", "data/qc/offtake_fy26_*.csv", "city workbook last-year columns (scripts/build_visit_city_plan.py)"]
+    last_validated: "2026-10-04 (files received; cleaned; every chain x month ties to the FY26 baseline; store_history_readiness.py verdict READY_WITH_GOVERNED_EXCEPTIONS, classify_source() = SOURCE_DUPLICATED at the contract grain because 46,920 rows (2.3%) have no store code: see notes)"
     modification_allowed: false
     notes: >
       Registered 2026-09-21 as part of Phase 2C/2D governance closeout
@@ -791,3 +890,367 @@ datasets:
       dashboard/Power BI change built on this source -- see
       docs/PHASE_2_EXECUTION_STATUS.md's "Phase 2C/2D terminal state" section
       for the full permitted/prohibited list.
+
+      UPDATE 2026-10-04 -- FILES RECEIVED (Apr'25-Mar'26, 12 months x up to 25 chain files, 2,190,950 rows). Not SOURCE_AUTHENTICATED yet: the owner
+      decides that. What was done (data/qc/offtake_fy26_QC.csv, scripts/clean_offtake_fy26_store_article.py, tests/test_clean_offtake_fy26.py):
+        * every chain x month NSV ties to data/raw_drops/_agg/offtake_fy26.json within 0.005 L (files 31,119.88 L vs baseline 31,119.87 L; Brand Counter by month
+          ties); so the files and the published FY26 baseline are the same data;
+        * six header layouts read by name; the Reliance file holds two stacked tables (Brand Counter block re-aligned, 292,293 rows);
+        * 2,022 B&N EANs and article codes had been turned into 8.90609E+12 by Excel: repaired from the same article code or name (2,021) and one row left;
+        * one spelling each of zone, state, city, store name (30-character truncations take the full name), and one brand / category / sub category / range /
+          name per EAN (this year's article master first); 118,518 repeated lines added into one row per month x chain x store x EAN (totals unchanged);
+        * 31,966 identical lines with a store identity (251.59 L, 0.7% of NSV) look like double loads but are in the published baseline, so they are ADDED INTO
+          one row, not removed; the list is in data/qc/offtake_fy26_duplicate_lines.csv (RMT-Sancus 175 L, More Retail 63 L, ...). OWNER DECISION 2026-10-04:
+          KEEP them; the FY26 baseline does not change (31,119.87 L). They stay added into one row and stay listed for audit;
+        * 4,174 negative NSV rows (-29.21 L, 4,049 of them RMT-Sancus) are credit notes and are kept;
+        * 46,920 rows (2.3%) have no store code (Reliance Retail non-counter is state-level, Arambagh, Ratnadeep, Vijetha, Nykaa FSN, some B&N / V-Mart / RMT):
+          they are keyed by name, city or state and cannot be matched store by store. That is the contract gap behind SOURCE_DUPLICATED.
+      RESOLVED 2026-10-04 (owner asked for a permanent fix): (1) last-year store keys are linked to this year's store master when chain + store name + state match
+      (new code) and merged with each other otherwise (data/offtake_fy26/Store_Key_Links_FY26.csv); the QC check "no chain + store name + city under two store keys"
+      is an ERROR in the cleaner, so it cannot come back; six pairs stay separate on purpose (this year's master holds them as different stores, a shared company
+      name). (2) Reliance Retail non-counter has NO store identity last year (state-level), so store-level last year does not exist; the city workbook compares it by
+      state (sheet Reliance_State_YoY) and the city YoY is like-for-like (only stores that have last-year sales).
+      Permitted use now: last-year columns in the city workbook (Excel, not committed). Same-Store Growth production calculation stays gated.
+
+  retailer_category_share_monthly:
+    business_name: "Retailer-side category sales (Lulu, More Retail, Wellness Forever, Reliance Retail, Reliance Brand Counter) -- chain's own category sales vs Honasa sales, Rs lakh"
+    source_path: "data/account_share/*.csv (built by scripts/build_account_share.py from Compiled_Monthly_Files_Jan_to_Aug26_Updated.xlsx, More_MS_Till_May26_version_1.xlsb, More_MS_Till_Aug26_Updated.xlsx, Wellness_MS_Jun-Aug26_Updated.xlsb, RIL_BA_Store_MS_-_Aug26.xlsb, which stay outside Git)"
+    source_type: "retailer-supplied xlsx/xlsb -> CSV"
+    grain: "chain x month x category (Lulu also state and city; More by DC city; Wellness category only)"
+    date_min: "2025-11"
+    date_max: "2026-08"
+    financial_years: ["FY26", "FY27"]
+    important_columns: ["Chain", "Month", "Category", "Common Category", "Account Sales Rs L", "Honasa Sales Rs L", "Share %", "Relevant For Us"]
+    business_owner: "MT leadership analytics (account share)"
+    refresh_frequency: "Monthly, when the retailer files arrive"
+    validation_status: VALIDATED
+    source_priority: SOURCE_OF_TRUTH
+    existing_pipeline: "scripts/build_account_share.py -> scripts/build_account_view.py -> data/account_share/Account_View.json -> scripts/build_nielsen_payload.py -> dashboards; PowerBI/SeedData/Account (scripts/build_nielsen_powerbi_seed.py)"
+    downstream_outputs: ["Nielsen dashboard 'Account Share & Plan' tab", "dashboard/nielsen.js -> MT dashboard Market Share card", "PowerBI queries 53-55 and DAX 17"]
+    last_validated: "2026-10-04"
+    modification_allowed: false
+    notes: >
+      Lulu and More cover only categories and stores where Honasa sells, so white space is read inside that scope; Wellness lists all
+      categories. More Retail has a scope break before and after Jun 26, so MoM uses Jun-Aug only (dashed lines on charts). Lulu has
+      store-level state and a city readable from the store name; More has DC city only; Wellness has none. Dmart and Reliance appear only as
+      quarterly figures typed from the review deck. Store_City_Corrections.csv (Lulu 9260 -> Thrissur) is applied in the store master build.
+      UniverseMT.csv supplied again is identical to the repo copy and has no city column.
+      Reliance (RIL_BA_Store_MS_-_Aug26.xlsb): RRL = Reliance's own category sales, HCL = Honasa, gross sales in Rs lakh as supplied (our NSV
+      is about 0.45 of it, so compare shares, not rupees). Sheet "Article MS Source" = Reliance stores outside the brand counters (Nov 25-Aug 26,
+      zone and state, no store or city) -> chain "Reliance Retail"; sheet "BA Store" = the staffed brand-counter stores (Jan-Aug 26, store, city) ->
+      chain "Reliance Brand Counter", counts only, kept apart and never added to Reliance Retail. "RRL Others" (categories outside the file's own
+      pivots) is left out, as the file does. Ties to the workbook's Aug26 Check sheet and TOP Category MS pivot are QC checks in the builder.
+      Our sales above the account's category (item classed differently, e.g. Reliance Perfume) keep their sales in the totals and have a blank share.
+      A category is flagged (white space, proven elsewhere) only when it is at least 0.5% of our own sales across the chains and not "Other"
+      (column Relevant For Us); the rest are shown for size only.
+
+  offtake_aug26_storewise_refresh:
+    business_name: "Aug-26 store-wise offtake (all accounts and Reliance Brand Counter), re-supplied -- replaces the earlier Aug-26 extract"
+    source_path: "PowerBI/RawDataFolders/Offtake_Monthly/offtake_store_article_Aug_26.csv (split by scripts/split_offtake_store_article_xlsb.py from Aug26_offtake_storewise.xlsb, sheets All Account and RBC, which stays outside Git). Committed on the owner's instruction 2026-10-04; its SHA-256 is re-pinned in config/restricted_source_policy.yml"
+    source_type: "xlsb workbook -> month CSV"
+    grain: "store x article, Aug-26"
+    date_min: "2026-08"
+    date_max: "2026-08"
+    financial_years: ["FY27"]
+    important_columns: ["Chain Name", "Store Type", "Site Code", "Article", "NSV", "Sales Qty"]
+    business_owner: "MT leadership analytics (offtake)"
+    refresh_frequency: "Monthly"
+    validation_status: VALIDATED
+    source_priority: SOURCE_OF_TRUTH
+    existing_pipeline: "scripts/build_dashboard_data.py --offtake-patch -> dashboard/data.js (offtake block, FY27); store master and Nielsen chain / price-volume views rebuilt from the same CSV"
+    downstream_outputs: ["dashboard/data.js offtake FY27", "Store_City_Master.csv", "Nielsen chain contribution, pack presence, price and volume", "Power BI Offtake_Monthly"]
+    last_validated: "2026-10-04"
+    modification_allowed: false
+    notes: >
+      Compared with the earlier Aug-26 file: Reliance (non-counter) 1,188.52 -> 1,096.95 L, Dmart 1,417.87 -> 1,388.74, Apollo 734.22 -> 725.13
+      (restated), and two chains that were missing are now in: Vishal Mega Mart (Vmm) 41.52 L and V-Mart 14.97 L. Reliance Brand Counter 728.38 L is
+      unchanged and stays out of the offtake total (CLAUDE.md). Aug-26 offtake ex counters: 3,975.13 -> 3,901.83 L; FY27 total 19,044.99 -> 18,971.69 L.
+      FY25 and FY26 blocks are unchanged (31,119.87 L FY26). The source writes some chain names with a trailing space ("Reliance ", "Azorte "):
+      the loaders strip it.
+      Sep-26 added 2026-10-16 from Compiled_Sep26_File.xlsb (sheet Sheet1 = store x article rows, same 34 columns; Sheet3 = chain tracker, kept in
+      config/offtake_chain_tracker.json). 224,221 rows; ex Reliance Brand Counter 3,318.40 L (Brand Counter 357.91 L left out); FY27 Apr-Sep total
+      22,297.78 L (Apr-Aug 18,971.69 L unchanged). Ratnadeep (2.10 L) and National Mart (5.59 L) came as separate files and were appended to the Sep CSV, so
+      Sep-26 = 3,326.09 L. PARTIAL MONTH: the 12 chains still without Sep rows are listed in offtake.exploratory_fy27 with an exploratory
+      estimate (each chain's own Jun-Aug average, 41.36 L). The estimate is never added to any total. Primary Sep-26 is NOT loaded
+      (primary_article_Sep_26.csv missing), so primary_offtake_gap compares Apr-Aug only. Sidecars built from Apr-Aug files (store cuts,
+      TDP, sj_kpis) are not rebuilt for Sep.
+
+  store_cuts_lfl_pack:
+    business_name: "Offtake store cuts: state, pack size, LFL / NFL / lost stores (Apr-Aug FY27 vs same months FY26)"
+    source_path: "PowerBI/RawDataFolders/Offtake_Monthly/offtake_store_article_<Mon>_26.csv (restricted, outside Git) + data/offtake_fy26/Store_Month_NSV_FY26.csv + Store_Key_Links_FY26.csv -> scripts/build_store_cuts.py -> data/store_cuts_aug26.json and PowerBI/SeedData/Store_Cuts/*.csv"
+    source_type: "derived from two registered offtake sources"
+    grain: "store (type per store); month x category x pack (pack file)"
+    date_min: "2026-04"
+    date_max: "2026-08"
+    financial_years: ["FY27"]
+    primary_keys: ["Store Key"]
+    important_columns: ["Store Type", "NSV This Year Rs", "NSV Last Year Same Months Rs", "Pack"]
+    business_owner: "MT Analytics (Channel Analyst Lead)"
+    refresh_frequency: "Monthly, after the offtake store x article file is refreshed"
+    validation_status: PASS
+    source_priority: DERIVED
+    fallback_source: null
+    existing_pipeline: "scripts/build_store_cuts.py; tests/test_store_cuts.py"
+    downstream_outputs: ["data/store_cuts_aug26.json", "dashboard/store_cuts.js", "PowerBI/SeedData/Store_Cuts/store_type_aug26.csv", "PowerBI/SeedData/Store_Cuts/pack_size_monthly_fy27.csv", "PowerBI PQ 58-59, DAX 20"]
+    last_validated: "2026-10-04 (every chain, state, zone and pack split ties to FY27 Apr-Aug offtake 18,971.69 L; Brand Counter left out)"
+    modification_allowed: false
+    notes: >
+      LFL = sold this year and in the same months last year; NFL = no sales last year in those months; Lost = sold last year, nothing this year.
+      Reliance Retail non-counter has last-year sales at state level only, so it is "No LY store data" and is not in LFL. Pack size is FY27 only
+      (the FY26 store file has no pack). Shown in the web dashboard: Inventory & Supply Health > State, Pack & Store Type (dashboard/store_cuts.js).
+
+  tdp_monthly:
+    business_name: "TDP / ACV / distribution monthly (Total Distribution Points)"
+    source_path: "PowerBI/RawDataFolders/TDP_Monthly/TDP_<Mon>_<YY>.csv (not supplied) -> scripts/build_tdp.py -> dashboard/tdp.js"
+    source_type: "CSV expected (Nielsen RMS or equivalent); template _TEMPLATE_TDP_Monthly.csv"
+    grain: "month x chain x state x article"
+    date_min: null
+    date_max: null
+    financial_years: []
+    primary_keys: ["Month", "Chain", "State", "Article Code"]
+    important_columns: ["ACV %", "AIC", "Numeric Distribution", "Weighted Distribution"]
+    business_owner: "MT Analytics (Channel Analyst Lead) to obtain from Nielsen / RKAM"
+    refresh_frequency: "Monthly"
+    validation_status: MISSING
+    source_priority: SOURCE_OF_TRUTH
+    fallback_source: null
+    existing_pipeline: "scripts/build_tdp.py; PowerBI/PowerQuery/14_Fact_TDP.pq; PowerBI/DAX/05_TDP_Measures.dax; tests/test_tdp.py (synthetic fixtures inside the test only)"
+    downstream_outputs: ["dashboard/tdp.js", "Inventory & Supply Health > TDP & Distribution", "PowerBI DAX 05"]
+    last_validated: "2026-10-04 (no file supplied: the dashboard shows NOT_SUPPLIED and the file needed; nothing estimated)"
+    modification_allowed: false
+    notes: >
+      Request wording: docs/NIELSEN_DATA_REQUEST.md section 1. Until a real file arrives the tab shows Nielsen weighted / numeric distribution
+      for face wash, labelled as a different measure from TDP.
+
+  tdp_inhouse_from_offtake:
+    business_name: "In-house distribution view from our offtake (stores selling, SKUs selling, SKU listings) - NOT TDP"
+    source_path: "PowerBI/RawDataFolders/Offtake_Monthly/offtake_store_article_<Mon>_26.csv (restricted, outside Git) + PowerBI/SeedData/Masters/Store_City_Master.csv -> scripts/build_tdp_inhouse.py -> dashboard/tdp_inhouse.js and PowerBI/SeedData/Store_Cuts/inhouse_distribution_fy27.csv"
+    source_type: "derived from the registered offtake store x article file"
+    grain: "month x chain / state / pack (Level column)"
+    date_min: "2026-04"
+    date_max: "2026-08"
+    financial_years: ["FY27"]
+    primary_keys: ["Month", "Level", "Name"]
+    important_columns: ["Stores Selling", "SKUs Selling", "SKU Listings", "Stores In Master"]
+    business_owner: "MT Analytics (Channel Analyst Lead)"
+    refresh_frequency: "Monthly, after the offtake store x article file is refreshed"
+    validation_status: PASS
+    source_priority: DERIVED
+    fallback_source: null
+    existing_pipeline: "scripts/build_tdp_inhouse.py; tests/test_tdp_inhouse.py"
+    downstream_outputs: ["dashboard/tdp_inhouse.js", "PowerBI/SeedData/Store_Cuts/inhouse_distribution_fy27.csv", "Inventory & Supply Health > TDP & Distribution", "PowerBI PQ 61, DAX 20"]
+    last_validated: "2026-10-04 (every level ties to the FY27 Apr-Aug offtake total by month; Brand Counter left out)"
+    modification_allowed: false
+    notes: >
+      A stand-in until the real TDP file (tdp_monthly) arrives. It has no ACV % and no weighted distribution (those need each store's category sales),
+      so it is always labelled "From our offtake, not TDP". Store reach = stores selling / stores in the store master; the master also holds stores first seen
+      in the offtake files, so reach reads high. Reach and SKUs per store are blank for chains whose source has no store codes.
+
+  tdp_focus_articles:
+    business_name: "TDP focus article list (top 95% articles per chain x brand, plus articles first sold from Jan-26) - NOT Nielsen TDP"
+    source_path: "PowerBI/RawDataFolders/Offtake_Monthly/offtake_store_article_<Mon>_26.csv + PowerBI/RawDataFolders/Primary_Article_Monthly/primary_article_<Mon>_<YY>.csv -> scripts/build_tdp_focus_articles.py -> PowerBI/SeedData/Masters/TDP_Focus_Articles.csv and TDP_New_Articles_Since_Jan26.csv"
+    source_type: "derived from the registered offtake and primary article files"
+    grain: "chain x brand x EAN (focus list); EAN (new-article list)"
+    date_min: "2025-04"
+    date_max: "2026-08"
+    financial_years: ["FY27"]
+    primary_keys: ["Chain", "Brand", "EAN"]
+    important_columns: ["FY27 YTD NSV (Rs L)", "Avg Monthly NSV (Rs L)", "Share %", "Cum Share %", "Selection", "First Sale"]
+    business_owner: "MT Analytics (Channel Analyst Lead)"
+    refresh_frequency: "Monthly, after the offtake and primary article files are refreshed"
+    validation_status: PASS
+    source_priority: DERIVED
+    fallback_source: null
+    existing_pipeline: "scripts/build_tdp_focus_articles.py; tests/test_tdp_focus_articles.py"
+    downstream_outputs: ["PowerBI/SeedData/Masters/TDP_Focus_Articles.csv", "PowerBI/SeedData/Masters/TDP_New_Articles_Since_Jan26.csv", "dashboard/tdp_focus.js", "Inventory & Supply Health > TDP & Distribution", "PowerBI PQ 63, DAX 21, page 10"]
+    last_validated: "2026-10-11 (offtake ex Brand Counter ties to 18,971.68 L; every chain-brand reaches 95%)"
+    modification_allowed: false
+    notes: >
+      Rule from the Channel Analyst Lead (2026-10-11). It is a list of articles to track, not a distribution measure: no ACV %, no weighted
+      distribution, so it does not replace tdp_monthly and is not loaded into Fact TDP. Offtake leaves Reliance Brand Counter rows out; primary
+      (MT only) is read only to find first-sale months. Offtake history starts Apr-26 and primary Apr-25, so 144 of 219 "new" articles are
+      seen first in offtake and cannot be checked against earlier offtake. Rule 3 (2026-10-11): offtake-only NPI = no offtake in that chain in Apr-26, first seen later; the Newness Evidence column says which rule applies.
+
+  po_fill_rate_monthly:
+    business_name: "PO fill rate (billed against PO) by month x chain x brand, with unfilled reasons and PO vs target"
+    source_path: "PowerBI/SeedData/Forecast/PO_Fill_Rate_Monthly_Apr25_to_Aug26.csv, PO_Unfilled_Reasons_Monthly_Apr25_to_Aug26.csv, PO_vs_Target_Monthly_FY27.csv, PO_Fill_Rate_QC.json (landed from PR 279)"
+    source_type: "aggregate built from the SO/billing extract (store-level rows are not in the file)"
+    grain: "month x channel x customer group x zone x chain x brand x category"
+    date_min: "2025-04"
+    date_max: "2026-08"
+    financial_years: ["FY26", "FY27"]
+    primary_keys: ["Month", "Channel", "Customer_Group", "Zone", "Chain_Raw", "Brand", "Category"]
+    important_columns: ["PO_Qty", "Billed_Qty", "PO_Value_L", "Billed_Value_L", "FR_Qty_Pct", "FR_Value_Pct", "Chain_Resolved"]
+    business_owner: "Supply Chain"
+    refresh_frequency: "Monthly"
+    validation_status: PENDING_OWNER_DECISION
+    source_priority: PRIMARY
+    fallback_source: null
+    existing_pipeline: "scripts/build_po_fill_rate_summary.py (ported from PR 279, 15 tests in tests/test_po_fill_rate_summary.py); the output is not wired to any query, measure or HTML block"
+    downstream_outputs: []
+    last_validated: "2026-10-11 (qty fill rate 82.91% and unresolved-chain PO value 21.99% match the QC json; PO vs target ties to the monthly sums; no duplicates on the grain including Chain_Raw)"
+    modification_allowed: false
+    notes: >
+      OTIF is not measurable from this file (no delivery date). 21.99% of PO value has no chain (Chain_Resolved = N). Four resolved chain names
+      (DMart, Metro C&C, Sancus (RMT), Walmart) use the HTML dashboard spelling, not Chain Master (D-Mart, Metro CNC, RMT-Sancus, Walmart CNC):
+      map before wiring. Raw SO-line extract stays outside Git (public repo, customer-level). September 2026 is not stored. Waiting on the owner decision on wiring.
+
+  distributor_claim_q1_fy27:
+    business_name: "Distributor / indirect claim, Q1 FY27 (input and monthly allocation)"
+    source_path: "PowerBI/SeedData/Masters/PL_Distributor_Claim_Input_Q1_FY27.csv, PL_Distributor_Claim_Monthly_Allocated_Q1_FY27.csv, PowerBI/SeedData/Mapping/ClaimDriver_Alias_Decisions_Q1_FY27.csv (landed from PR 252/267)"
+    source_type: "Finance claim master, allocated to months by distributor secondary share"
+    grain: "chain x expense head (input, 32 rows); chain x month x expense head (allocated, 92 rows)"
+    date_min: "2026-04"
+    date_max: "2026-06"
+    financial_years: ["FY27"]
+    primary_keys: ["Chain", "Expense Head", "Month"]
+    important_columns: ["Expense Amount (INR Lakh)", "Status", "Driver Share", "Driver Names Pending Alias"]
+    business_owner: "Finance"
+    refresh_frequency: "Quarterly"
+    validation_status: PENDING_OWNER_DECISION
+    source_priority: PRIMARY
+    fallback_source: null
+    existing_pipeline: "scripts/build_distributor_claim_expense_seed.py (quarterly seed, control total, never loaded) and scripts/build_distributor_claim_monthly_allocation.py (monthly split on the Finance A1/A2 decision, ALLOCATED_PROVISIONAL; fail-closed on pending aliases) -> apply_claims_to_cm2() in scripts/build_dashboard_data.py, chain by chain, with hard double-count checks (tests/test_cm2_distributor_claims.py)"
+    downstream_outputs: ["dashboard/data.js cm2 block (build_dashboard_data.py full build, or --cm2-claims-patch on an existing data.js)", "PowerBI/PowerQuery/39_PL_Expense_Input.pq (appends the monthly file, provisional)"]
+    last_validated: "2026-10-11 (input 449.77 L equals the allocated total; every chain x head ties to 0.00 L; driver shares sum to 1)"
+    modification_allowed: false
+    notes: >
+      Q1 aggregate only: do not spread to months without the allocation evidence. 90 rows ALLOCATED_PROVISIONAL, 2 UNALLOCATED_TIMING, 19 rows still
+      carry driver names pending alias, and all 7 alias decisions are blank. Chain names DMart, Frankross, Sastasundar, Spar and Spencer's are not
+      in Chain Master. It may overlap PL_Expense_Input.csv (FM-14): never add the two together.
+
+  cm2_provisional_reference:
+    business_name: "CM2 decision register and provisional COGS / logistics assumptions (reference, nothing approved beyond D10-D13)"
+    source_path: "PowerBI/Reference/CM2_Provisional/ (landed from PR 16 / june-26 branch)"
+    source_type: "decision register and provisional assumptions written by MT Analytics"
+    grain: "decision (13); assumption line (17)"
+    date_min: "2026-04"
+    date_max: "2026-06"
+    financial_years: ["FY27"]
+    primary_keys: ["decision_id", "Decision_ID"]
+    important_columns: ["status", "approved_option", "Expense_Lacs", "Data_Status"]
+    business_owner: "Finance"
+    refresh_frequency: "On decision"
+    validation_status: PENDING_OWNER_DECISION
+    source_priority: REFERENCE
+    fallback_source: null
+    existing_pipeline: "none"
+    downstream_outputs: []
+    last_validated: "2026-10-11 (9 of 13 decisions PENDING_APPROVAL; arithmetic problems found, see INPUT_AVAILABILITY_REGISTER)"
+    modification_allowed: false
+    notes: >
+      Do not use as approved CM2 inputs. The COGS total row (4,411.21 L) is 1,000.00 L above the sum of its three months (3,411.21 L), and the same
+      figure is quoted in decision D1; Finance must confirm.
+
+  ean_product_master:
+    business_name: "EAN product master with lifecycle (EPD / NPD / Discontinued)"
+    source_path: "PowerBI/SeedData/Masters/EAN_Product_Master.csv (landed from PR 16)"
+    source_type: "master data"
+    grain: "EAN"
+    date_min: null
+    date_max: null
+    financial_years: []
+    primary_keys: ["EAN"]
+    important_columns: ["Brand", "Category", "SubCategory", "PackSize", "EAN_Lifecycle", "Biz_Lifecycle"]
+    business_owner: "MDM / Category"
+    refresh_frequency: "On change"
+    validation_status: PASS
+    source_priority: REFERENCE
+    fallback_source: null
+    existing_pipeline: "none: landed, not wired"
+    downstream_outputs: []
+    last_validated: "2026-10-11 (3,494 EANs, no duplicates; every EAN in the Apr-Aug 26 offtake files is in the master)"
+    modification_allowed: false
+    notes: >
+      197 EANs marked Discontinued still sell in the Apr-Aug 26 offtake (55.95 L NSV): for MDM to review.
+
+  npi_list_fy27:
+    business_name: "NPI list FY27 (first primary month Apr-26 or May-26)"
+    source_path: "PowerBI/SeedData/Masters/NPI_List.csv (landed from the offline-agent branch)"
+    source_type: "master data"
+    grain: "EAN"
+    date_min: "2026-04"
+    date_max: "2026-05"
+    financial_years: ["FY27"]
+    primary_keys: ["EAN"]
+    important_columns: ["EAN", "First Primary Month", "NPI FY"]
+    business_owner: "Category / MDM"
+    refresh_frequency: "Monthly"
+    validation_status: PENDING_OWNER_DECISION
+    source_priority: REFERENCE
+    fallback_source: null
+    existing_pipeline: "none: landed, not wired"
+    downstream_outputs: []
+    last_validated: "2026-10-11 (32 EANs; none has MT primary before Apr-26; 29 of 32 are in the TDP new-article list; EANs carry a '.0' suffix)"
+    modification_allowed: false
+    notes: >
+      14 of the 32 have no MT primary sale in the monthly files (EB2B/SIS or distributor-routed), so the primary-based rule cannot see them.
+
+  business_input_trackers:
+    business_name: "Business input approval tracker, pending business decisions, Phase A input templates"
+    source_path: "PowerBI/Reference/Business_Inputs/ (landed from PR 18)"
+    source_type: "planning trackers and templates"
+    grain: "input file / decision"
+    date_min: null
+    date_max: null
+    financial_years: ["FY27"]
+    primary_keys: []
+    important_columns: []
+    business_owner: "MT Analytics"
+    refresh_frequency: "Static"
+    validation_status: TEMPLATE_ONLY
+    source_priority: REFERENCE
+    fallback_source: null
+    existing_pipeline: "none"
+    downstream_outputs: []
+    last_validated: "2026-10-11 (events calendar: 13 events, every row PLACEHOLDER_TBC; targets and launch plan: header only)"
+    modification_allowed: false
+    notes: >
+      Nothing here is an approved input. The events calendar is a festival uplift placeholder for Aug-26 to Jan-27, not the Apr-Aug promo calendar.
+
+  store_audit_template:
+    business_name: "Visibility / store audit input template"
+    source_path: "PowerBI/templates/Template_Visibility_Tracker.csv (landed from the offline-agent branch)"
+    source_type: "template (one example row)"
+    grain: "month x chain x store code x metric"
+    date_min: null
+    date_max: null
+    financial_years: []
+    primary_keys: ["Month", "Chain", "Store Code", "Metric"]
+    important_columns: ["Numerator", "Denominator", "Campaign"]
+    business_owner: "Retail Execution"
+    refresh_frequency: "Monthly"
+    validation_status: TEMPLATE_ONLY
+    source_priority: REFERENCE
+    fallback_source: null
+    existing_pipeline: "none: the HTML Store Audit Scorecard still uses the synthetic block"
+    downstream_outputs: []
+    last_validated: "2026-10-11"
+    modification_allowed: false
+    notes: >
+      No real store-audit extract exists in any PR or branch. This is only the column layout to ask Retail Execution for.
+
+  q3_fy27_chain_target_primary:
+    business_name: "Q3 FY27 (Oct-Dec) chain targets from the RKAM plan, Primary basis"
+    source_path: "PowerBI/SeedData/Masters/Q3_FY27_Chain_Target_Primary.csv (chain totals; RKAM/NKAM names stay in the restricted workbook All_India_RKAM_Target_Planning_-_Pan_India_1.xlsx)"
+    source_type: "owner-approved target seed"
+    grain: "quarter x chain"
+    date_min: "2026-10-01"
+    date_max: "2026-12-31"
+    financial_years: ["FY27"]
+    primary_keys: ["FY", "Quarter", "Chain"]
+    important_columns: ["Basis", "Q3_Old_Target_L", "Q3_New_Target_L"]
+    business_owner: "MT Channel Analyst Lead"
+    refresh_frequency: "Quarterly, when the target plan is re-issued"
+    validation_status: VALIDATED
+    source_priority: PRIMARY
+    fallback_source: null
+    existing_pipeline: "scripts/ingest_rkam_q3_targets.py -> scripts/build_dashboard_data.py q3_target_block() -> DASH.targets_q3"
+    downstream_outputs: ["dashboard/data.js targets_q3", "Executive Cockpit: Q3 FY27 Target by Chain"]
+    last_validated: "2026-10-17 (old total 10,565.2 L ties to the Oct-Dec sum of the workbook's raw target master; new total 12,499.4 L vs 12,500 L header; basis Primary confirmed by owner 2026-10-17)"
+    modification_allowed: true
+    notes: >
+      Date column: target quarter (Oct-Dec 2026 = Q3 FY27 under THE ONE FY RULE). Three chains have no Primary
+      name match (Others, Spar) and are shown unmatched, not guessed. Rmt is mapped to Sancus (RMT) (owner, 2026-10-17). Employee-level targets wait for the
+      employee-ID mapping. This confirms the basis for THIS plan only; it does not set
+      analytics_config target.basis_confirmed_by for the incentive gate.

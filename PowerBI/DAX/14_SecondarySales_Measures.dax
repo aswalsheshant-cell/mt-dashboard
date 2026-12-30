@@ -8,7 +8,7 @@
 // (from 'Fact Primary Article') to derive sell-through ratio.
 // All ratio measures use DIVIDE() — never plain division.
 //
-// FY filter: measures respect the 'Date Table'[FY Year] slicer via the
+// FY filter: measures respect the Date Table[FY Year] slicer via the
 // MonthStart → Date Table relationship established in the model.
 // =====================================================================
 
@@ -64,7 +64,7 @@ RETURN
 
 [Sell-Through %] =
 VAR _secondary = [Secondary NSV Lakh]
-VAR _primary   = [Total Primary Article NSV]      // from 01_CoreMeasures.dax
+VAR _primary   = DIVIDE ( [Total Primary Article NSV], 100000 )  // model rupees -> lakh
 RETURN
     DIVIDE ( _secondary, _primary )
 
@@ -107,7 +107,7 @@ DIVIDE (
 [Q1 FY27 Secondary NSV Lakh] =
 CALCULATE (
     [Secondary NSV Lakh],
-    'Date Table'[FY Year] = [TY FY Label],
+    'Date Table'[FY Year] = "26-27",
     'Date Table'[Quarter] = "Q1"
 )
 
@@ -143,3 +143,4 @@ RETURN
 VAR _st = [Sell-Through %]
 RETURN
     IF ( ISBLANK ( _st ), "–", FORMAT ( _st, "0.0%" ) )
+

@@ -1,1 +1,3 @@
 Ship To Name,Month,Brand,Article/EAN,Current Chain,Proposed Chain,Affinity %,Confidence,Primary NSV (Lakh),Evidence Basis,Recommended Action
+RR Traders-MT,Sep'26,Mamaearth,8904417325485.0,Unmapped Chain,Nykaa (FSN),99.92,HIGH,0.0,EAN 8904417325485.0 known sales are 99.92% to Nykaa (FSN) (of 0.69 L known NSV elsewhere),APPROVE_CANDIDATE
+RR Traders-MT,Sep'26,Mamaearth,8904417319767.0,Unmapped Chain,VMM,100.0,HIGH,0.0,EAN 8904417319767.0 known sales are 100.0% to VMM (of 0.0 L known NSV elsewhere),APPROVE_CANDIDATE

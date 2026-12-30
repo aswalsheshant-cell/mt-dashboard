@@ -224,6 +224,13 @@
 <footer id="foot"></footer>
 
 <script src="data.js?v=20260703-3"></script>
+<script src="nielsen.js"></script>
+<script src="store_universe.js"></script>
+<script src="store_cuts.js"></script>
+<script src="tdp.js"></script>
+<script src="tdp_inhouse.js"></script>
+<script src="sj_kpis.js"></script>
+<script src="tdp_focus.js"></script>
 <script src="inventory_engine.js"></script>
 <script src="alert_controller.js"></script>
 <script>
@@ -296,7 +303,12 @@ const _CC={
   'Kiran Trading Company-Solapur-D-Mart':'DMart','Kiran Trading Company-Pune-MT':'DMart',
   'VISHAL ENTERPRISES-D-Mart':'DMart','Az Enterprises-MT':'Az Enterprises',
   'Sancus Networks-MT-Reg.':'Sancus (RMT)','R.C. Trade Link H&G':'Health & Glow',
-  'R.C. Trade Link':'Health & Glow','Lifestyle Babyshop':'Lifestyle'
+  'R.C. Trade Link':'Health & Glow','Lifestyle Babyshop':'Lifestyle',
+  /* Owner-confirmed 2026-10-11: Hypermax City is Carrefour (a new chain); the
+     upper-case CARREFOUR spelling is the same chain. Octopolis Technologies is
+     the legal name for Apna Klub (ChainAccount_Mapping_Inferred.csv). */
+  'Hypermax City Private Limited':'Carrefour','CARREFOUR':'Carrefour',
+  'Octopolis Technologies Pvt Ltd':'Apna Klub','Dabur New U':'H&B'
 };
 const _MCD=new Set([
   'Kiran Trading Company','G.V Enterprises','Sri Vijaya Durga Agencies',
@@ -351,6 +363,14 @@ const crc = v => { if(v==null) return '–'; const av=Math.abs(v);
   const body = av<100 ? av.toLocaleString('en-IN',{maximumFractionDigits:1})+' L'
                       : (av/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})+' Cr';
   return (v<0 && !/^0( L)?$/.test(body) ? '-₹' : '₹')+body; };
+const crcTick = (v, _i, ticks) => {
+  if (v === 0) return '₹0';
+  if (ticks && ticks.some(t => Math.abs(t.value) >= 100)) {
+    const av = Math.abs(v);
+    return (v < 0 ? '-₹' : '₹') + (av / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Cr';
+  }
+  return crc(v);
+};
 const pct = v => v==null?'–':(v>0?'+':'')+v.toFixed(1)+'%';
 const num = v => v==null?'–':Math.round(v).toLocaleString('en-IN');
 // Deterministic, DOM-safe id fragment from an arbitrary label/value. Every form
@@ -388,6 +408,39 @@ const cls = v => v==null?'':(v>=0?'up':'down');
 const arrow = v => v==null?'':(v>=0?'▲':'▼');
 const el = (t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e;};
 
+// One store universe for the Executive Cockpit and Inventory & Supply Health: POS stores per chain from the latest
+// store x article offtake month (data.js offtake.pos_stores), plus the overrides in store_universe.js
+// (TENTATIVE = working estimate that is counted; NA = not applicable, not counted). data.js is not changed.
+function storeUniverse(){
+  const ps=(D.offtake&&D.offtake.pos_stores)||{},tags=Object.keys(ps).filter(k=>ps[k]&&ps[k].by_chain),fy=tags[tags.length-1],blk=ps[fy]||null;
+  const ov=(window.STORE_UNIVERSE&&window.STORE_UNIVERSE.overrides)||{};
+  const byChain={};let total=0,tentative=0;
+  Object.entries((blk&&blk.by_chain)||{}).forEach(([n,c])=>{byChain[n]={count:c.latest,status:c.latest!=null?'POS':'NO_CODE',partial:c.no_site_pct};});
+  Object.entries(ov).forEach(([n,o])=>{byChain[n]=Object.assign({},byChain[n],{count:o.count,status:o.status,note:o.note});});
+  Object.values(byChain).forEach(c=>{if(typeof c.count==='number'){total+=c.count;if(c.status==='TENTATIVE')tentative+=c.count;}});
+  const M=(window.STORE_UNIVERSE&&window.STORE_UNIVERSE.master)||null,nrm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const masterFor=n=>{if(!M)return null;const std=(M.alias&&M.alias[nrm(n)])||n;return M.by_chain&&M.by_chain[std]!=null?M.by_chain[std]:null;};
+  return {fy,month:blk&&blk.latest_month,byChain,total,tentative,pos:total-tentative,master:M?M.total:null,masterFor,ok:!!blk};
+}
+// store availability card: stores counted as available against the stores in the store master
+function availKpi(U){
+  if(!U||!U.ok||!U.master)return '';
+  return kpi('Store Availability',Math.round(U.total/U.master*100)+'%',`${num(U.total)} counted of ${num(U.master)} in the store master`);
+}
+// the line above the store KPI: actual universe (store master) against the stores counted as available
+function storeUniverseStrip(U){
+  if(!U||!U.ok)return '';
+  const cov=U.master?Math.round(U.total/U.master*100):null;
+  // closed until clicked; the open state is kept while filters re-render the tab
+  return `<details class="note" style="margin:6px 0 10px"${window.__suOpen?' open':''} ontoggle="window.__suOpen=this.open"><summary style="cursor:pointer"><b>Store universe</b> · ${U.master!=null?num(U.total)+' of '+num(U.master)+' stores counted':'click to see'}${cov!=null?` (${cov}%)`:''} <span style="opacity:.7">· click to ${window.__suOpen?'hide':'show'} details</span></summary><div style="margin-top:6px"><b>Store universe:</b> ${U.master!=null?num(U.master)+' stores in the store master':'store master not loaded'} · <b>available:</b> ${num(U.pos)} selling in ${U.month||'the latest month'} (POS store codes)${U.tentative?` + ~${num(U.tentative)} tentative (Reliance Retail ~1,000, More Retail ~400)`:''} = <b>${num(U.total)}</b> counted${cov!=null?` (${cov}% of the universe)`:''} · Nykaa / FSN: NA (online)</div></details>`;
+}
+function storeCountCell(c){
+  if(!c)return '–';
+  if(c.status==='NA')return `<span title="${(c.note||'').replace(/"/g,'&quot;')}">NA</span>`;
+  if(c.status==='TENTATIVE')return `~${Number(c.count).toLocaleString('en-IN')} <span title="${(c.note||'').replace(/"/g,'&quot;')}">(tentative)</span>`;
+  if(c.count==null)return '–';
+  return Number(c.count).toLocaleString('en-IN')+(c.partial>0?`<span title="${c.partial}% of this chain's offtake has no Site Code">*</span>`:'');
+}
 function kpi(lab,val,sub){return `<div class="kpi"><div class="lab">${lab}</div><div class="val">${val}</div>${sub?`<div class="sub">${sub}</div>`:''}</div>`;}
 function card(title,note,inner,extraCls){
   // any card whose content includes a <table> automatically gets an "Export
@@ -448,6 +501,17 @@ Chart.register({
         const x=arc.x+Math.cos(ang)*r, y=arc.y+Math.sin(ang)*r;
         ctx.fillText(`${(share*100).toFixed(0)}%`, x, y);
       });
+      // total in the ring's hole: the sum of the slices drawn, so it always matches them
+      const a0=meta.data[0];
+      if(a0&&a0.innerRadius>0){
+        const tot=data.reduce((a,b)=>a+(b||0),0), lbl=fmt(tot);
+        ctx.fillStyle='#1f2a36'; ctx.font='bold 13px Aptos, Segoe UI, Calibri, sans-serif';
+        if(ctx.measureText(lbl).width<a0.innerRadius*1.8){
+          ctx.fillText(lbl,a0.x,a0.y-7);
+          ctx.fillStyle='#6b7785'; ctx.font='10.5px Aptos, Segoe UI, Calibri, sans-serif';
+          ctx.fillText('Total',a0.x,a0.y+9);
+        }
+      }
     } else if(chart.config.type==='bar'){
       const horiz=chart.options.indexAxis==='y';
       const sc=chart.options.scales||{}, area=chart.chartArea;
@@ -484,7 +548,10 @@ Chart.register({
       } else {
         const per=slot!=null?slot/metas.length:null;
         metas.forEach(m=>{ const ds=chart.data.datasets[m.index]; lastRight=-Infinity;
-          m.data.forEach((bar,i)=>{ const v=ds.data[i]; if(v==null) return; put(fmt(v),bar,v,per); }); });
+          // opt.total (horizontal ranking bars): also show the bar's share of the whole, not just of the bars shown
+          // (a negative bar, e.g. net returns, has no meaningful share: value only)
+          const shareOf=v=>{ if(!(v>0)) return ''; const p=v/opt.total*100; return ` · ${p<0.1?'<0.1':p<10?p.toFixed(1):p.toFixed(0)}%`; };
+          m.data.forEach((bar,i)=>{ const v=ds.data[i]; if(v==null) return; put(fmt(v)+(horiz&&opt.total>0?shareOf(v):''),bar,v,per); }); });
       }
     } else if(chart.config.type==='line'){
       ctx.textAlign='center'; ctx.textBaseline='bottom';
@@ -528,16 +595,18 @@ function mkBar(id,labels,datasets,opts={},onClick){
     options:Object.assign({plugins:{legend:{display:datasets.length>1,position:'top'},
       ..._labelOpts(opts.money),
       tooltip:{callbacks:{label:c=>`${c.dataset.label?c.dataset.label+': ':''}${opts.money===false?num(c.parsed.y??c.parsed.x):crc(c.parsed.y??c.parsed.x)}`}}},
-      scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:v=>opts.money===false?num(v):crc(v)}},
+      scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:(v,i,t)=>opts.money===false?num(v):crcTick(v,i,t)}},
               x:{grid:{display:false}}}},_drillOpts(onClick),opts.cfg||{})}));
 }
-function mkBarH(id,labels,data,color,money=true,onClick){
+// total (optional): the full total the bars are part of; adds "· NN%" share labels
+function mkBarH(id,labels,data,color,money=true,onClick,total){
+  const share=total>0?v=>v>0?` (${v/total*100<0.1?'<0.1':(v/total*100).toFixed(1)}% of total)`:'':()=>'';
   charts.push(new Chart(document.getElementById(id),{type:'bar',
     data:{labels,datasets:[{data,backgroundColor:color||C.teal,borderRadius:4}]},
     options:Object.assign({indexAxis:'y',plugins:{legend:{display:false},
-      ..._labelOpts(money),
-      tooltip:{callbacks:{label:c=>money?crc(c.parsed.x):num(c.parsed.x)}}},
-      scales:{x:{beginAtZero:true,grid:{color:'#eee'},ticks:{maxTicksLimit:5,maxRotation:0,callback:v=>money?crc(v):num(v)}},y:{grid:{display:false},ticks:{autoSkip:false}}}},_drillOpts(onClick))}));
+      valueLabels:{money,total:total>0?total:null},
+      tooltip:{callbacks:{label:c=>(money?crc(c.parsed.x):num(c.parsed.x))+share(c.parsed.x)}}},
+      scales:{x:{beginAtZero:true,grid:{color:'#eee'},ticks:{maxTicksLimit:5,maxRotation:0,callback:(v,i,t)=>money?crcTick(v,i,t):num(v)}},y:{grid:{display:false},ticks:{autoSkip:false}}}},_drillOpts(onClick))}));
 }
 function mkLine(id,labels,datasets,onClick){
   charts.push(new Chart(document.getElementById(id),{type:'line',
@@ -546,7 +615,7 @@ function mkLine(id,labels,datasets,onClick){
     options:Object.assign({plugins:{legend:{position:'top'},
       ..._labelOpts(true),
       tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${crc(c.parsed.y)}`}}},
-      scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:v=>crc(v)}},x:{grid:{display:false}}}},_drillOpts(onClick))}));
+      scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:crcTick}},x:{grid:{display:false}}}},_drillOpts(onClick))}));
 }
 function mkDonut(id,labels,data,money=true,onClick){
   charts.push(new Chart(document.getElementById(id),{type:'doughnut',
@@ -852,7 +921,7 @@ function renderDrillChart(chartId,baseTitle,baseRecs){
   if(reconEl){
     if(!groups.length){
       reconEl.className='recon-badge recon-warn';
-      reconEl.textContent='⚠ No article-level records for this filter (FY25/FY26 data lives in pre-aggregated source only)';
+      reconEl.textContent='⚠ No article-level records for this filter (FY26 data lives in pre-aggregated source only)';
     } else {
       const icon=reconStatus==='PASS'?'✓':reconStatus==='WARNING'?'⚠':'✗';
       reconEl.className='recon-badge recon-'+(reconStatus==='WARNING'?'warn':reconStatus.toLowerCase());
@@ -870,7 +939,7 @@ function renderDrillChart(chartId,baseTitle,baseRecs){
   mkBarH(chartId,labels,data,C.teal,true,val=>{
     if(nextDepth<DRILL_HIER.length){ st.path.push({dim,val}); show(currentTab); }
     else drillTo(dim,val);
-  });
+  },totalNsv);
 }
 
 /* ---------------- OVERVIEW ---------------- */
@@ -936,6 +1005,26 @@ function targetSection(){
    ${dimCard('by_zone','Zone')}
    ${dimCard('by_chain','Chain')}`;
 }
+// ---- Q3 FY27 (Oct-Dec) Primary target by chain (D.targets_q3, q3_target_block) ----
+// Chain totals of the RKAM x NKAM x Chain plan, Primary basis. Renders nothing when absent.
+function q3TargetSection(){
+  const Q=D.targets_q3; if(!Q||!(Q.rows||[]).length) return '';
+  const pq=(Q.prev_quarter_months||[]).join(' + ')||'previous quarter';
+  const kpis=`<div class="kpis">
+     ${kpi(`${Q.quarter} ${Q.fy_tag} target (new)`,crc(Q.total_new),`${(Q.months||[]).join(' + ')} · ${Q.basis} basis`)}
+     ${kpi('Earlier target',crc(Q.total_old),`new plan is ${Q.uplift_pct!=null?pct(Q.uplift_pct):'–'} higher`)}
+     ${kpi('Step-up vs last quarter',Q.step_up_pct!=null?pct(Q.step_up_pct):'–',`matched chains: ${crc(Q.prev_q_target_matched)} target vs ${crc(Q.prev_q_primary_matched)} Primary in ${pq}`)}
+   </div>`;
+  const rows=Q.rows.map(r=>`<tr><td>${drillLink('Chain',r.name)}</td><td>${crc(r.q3_old)}</td><td>${crc(r.q3_new)}</td>
+     <td>${r.uplift_pct!=null?pct(r.uplift_pct):'–'}</td><td>${r.prev_q_primary!=null?crc(r.prev_q_primary):'–'}</td>
+     <td>${r.step_up_pct!=null?`<span class="pill ${r.step_up_pct<=10?'g':r.step_up_pct<=30?'':'r'}">${pct(r.step_up_pct)}</span>`:'–'}</td></tr>`).join('');
+  const um=(Q.unmatched||[]).length?`<p class="note" style="margin:0 0 16px"><b>No Primary name match (shown as –):</b> ${Q.unmatched.map(u=>`${u.name} ${crc(u.q3_new)}`).join(', ')}. Not guessed; map these chains to compare.</p>`:'';
+  return `<h2 class="sec" style="margin-top:32px">${Q.quarter} ${Q.fy_tag} Target by Chain (Primary)</h2>
+   <p class="lead">RKAM plan chain totals. Basis confirmed: ${Q.basis_confirmed_by}. ₹ Crore. RKAM/NKAM-level targets stay in the restricted workbook.</p>
+   ${kpis}${um}
+   ${card('Chain — new target vs last quarter Primary',`Step-up = new target ÷ Primary in ${pq} − 1. Click a chain to drill.`,
+     `<div class="tablewrap"><table><thead><tr><th>Chain</th><th>Earlier target</th><th>New target</th><th>Plan uplift</th><th>Primary ${pq}</th><th>Step-up</th></tr></thead><tbody>${rows}</tbody></table></div>`)}`;
+}
 function buildExecutiveCockpit(){
   const p=D.primary,o=D.offtake,f=D.forecast,u=D.universe;
   const s=document.getElementById('tab-executive-cockpit');
@@ -976,7 +1065,8 @@ function buildExecutiveCockpit(){
   const _spB=(D.detail_meta&&D.detail_meta.same_period&&D.detail_meta.same_period.by_brand||[])[0];
   const _spFy=(D.detail_meta&&D.detail_meta.same_period&&D.detail_meta.same_period.curr_fy)||'';
   const _brandMix=_spB&&_spB.nsv_contribution_pct!=null?`${_spB.name} is ${Math.round(_spB.nsv_contribution_pct)}% of ${_spFy} MT primary`:'MT primary is concentrated in one brand';
-  const _nStores=D.universe&&D.universe.active_stores!=null?`${num(D.universe.active_stores)} active stores in the MT universe`:'Active MT stores';
+  const _U0=storeUniverse();
+  const _nStores=_U0.ok?`${num(_U0.total)} active MT stores (${_U0.month||'latest month'}, incl. ~${num(_U0.tentative)} tentative)`:D.universe&&D.universe.active_stores!=null?`${num(D.universe.active_stores)} active stores in the MT universe`:'Active MT stores';
   const wf=[
     `<b>Defend the core, grow the mid-tier:</b> protect Dmart &amp; Reliance with assured fill-rate and visibility while pushing Apollo, Nykaa and Wellness Forever to reduce top-2 concentration.`,
     `<b>Sell-in to sell-out discipline:</b> use the Primary-vs-Offtake gap as a monthly control — tighten ordering where primary &gt; offtake, accelerate refills where offtake &gt; primary.`,
@@ -1004,13 +1094,13 @@ function buildExecutiveCockpit(){
   }
   s.innerHTML = `<h2 class="sec">Executive Cockpit</h2>
    <p class="lead">${fy?`${yrLab[fy]||fLab('FY')} (filtered)`:dataPeriodLabel()} · Modern Trade · All values ₹ Crore unless noted.</p>
-   ${dimNote}${dimNote2}
+   ${dimNote}${dimNote2}${storeUniverseStrip(storeUniverse())}
    <div class="kpis">
      ${primOk? kpi(`Primary NSV (${yrLab[primYr]})`,crc(chains.reduce((a,c)=>a+(c[primYr]||0),0)),fp27?`${fp27.months_covered.join(' + ')} actuals · article-wise primary`:fy?'filtered scope':fOn('Chain')?'selected chain(s)':_SPC?`${_SPC.curr_fy} to date ${crc(_SPC.curr)} · <span class="${cls(_SPC.yoy_pct)}">${arrow(_SPC.yoy_pct)} ${pct(_SPC.yoy_pct)}</span> vs ${_SPC.prev_fy} same ${_SPC.n_months} mth`:'prior-year baseline not in source')
        : kpi('Primary NSV','No FY27 actuals',`use ${yrLab.fy26} or see Forecast`)}
      ${offOk? kpi(`Offtake (${yrLab[offYr]})`,crc(_offChainSel?_offChainSel.reduce((a,c)=>a+(c[offYr]||0),0):(o['total_'+offYr]||0)),_offChainSel?'selected chain(s)':fy?'selected FY':_offSP!=null?`${_SPC.curr_fy} to date ${crc(o['total_'+String(_SPC.curr_fy).toLowerCase()])} · <span class="${cls(_offSP)}">${arrow(_offSP)} ${pct(_offSP)}</span> vs ${_SPC.prev_fy} same ${_SPC.n_months} mth`:'sell-out')
        : kpi('Offtake','No '+fLab('FY')+' actuals','use FY26 or see Forecast')}
-     ${kpi('Active MT Stores',num(u.active_stores),`${num(u.total_stores)} in universe`)}
+     ${(()=>{const U=storeUniverse();return U.ok?kpi('Active MT Stores',num(U.total),`${U.month||''} POS stores${U.tentative?` incl. ~${num(U.tentative)} tentative (Reliance, More Retail)`:''} · FSN NA`)+availKpi(U):kpi('Active MT Stores',num(u.active_stores),`${num(u.total_stores)} in universe`);})()}
      ${kpi('Chains Tracked',chains.length,`${fp27?brands.length:p.n_brands} brands${fOn('Chain')?' · filtered':''}`)}
      ${f.fy27_forecast!=null
        ? kpi(isTY?'FY27 (TY) Target':'FY27 Forecast',crc(f.fy27_forecast),
@@ -1021,8 +1111,10 @@ function buildExecutiveCockpit(){
      ${card(`Primary vs Offtake — monthly trend (${(D.offtake.months||[])[0]||'–'} to ${(D.offtake.months||[]).slice(-1)[0]||'–'})`,'Sell-in (primary) tracks sell-out (offtake); gaps flag inventory build-up or refill need. <span class="drillhint">Click a chain/channel/brand chart on any tab to filter this view.</span>',cv('cockpitTrend'))}
      ${card(`Channel split (${yrLab[primYr]} primary)`,'MT is the core; EB2B &amp; SIS are emerging. · click to drill',cv('cockpitChannel',true))}
    </div>
+   ${exploratoryOfftakeCard()}
    ${drillCardHtml('cockpitDrill','Primary NSV')}
    ${targetSection()}
+   ${q3TargetSection()}
    <h2 class="sec" style="margin-top:32px">Data Insights &amp; Way Forward</h2>
    <div class="ins">${insightCards}</div>
    ${card('Recommended Actions','Prioritised for the next planning cycle.',`<ol class="wf">${wf}</ol>`)}`;
@@ -1084,6 +1176,287 @@ function destroyChannelDynamicsCharts(){
 function destroyInventoryCharts(){
   Object.values(inventoryHealthState.charts).forEach(c=>{if(c&&c.destroy) c.destroy();});
   inventoryHealthState.charts={};
+}
+
+// TDP & Distribution from dashboard/tdp.js (scripts/build_tdp.py reads PowerBI/RawDataFolders/TDP_Monthly/TDP_<Mon>_<YY>.csv).
+// TDP = sum of ACV % across SKUs. No TDP file has been supplied yet, so until one is dropped in this shows the file needed and, next to it,
+// the real Nielsen weighted / numeric distribution for face wash (a different measure, labelled as such). Nothing is estimated.
+function renderTdp(content){
+  const ok=v=>typeof v==='number'&&isFinite(v),f1=v=>ok(v)?v.toFixed(1):'–',pc=v=>ok(v)?(v>0?'+':'')+v.toFixed(1)+'%':'–';
+  const esc=x=>String(x==null||x===''?'–':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const T=window.TDP,N=window.NIELSEN;
+  if(T&&T.status==='LOADED'){
+    const rows=(a,k)=>(a||[]).slice(0,15).map(r=>`<tr><td>${esc(r[k])}</td><td>${f1(r.tdp)}</td><td>${f1(r.acv)}</td><td>${f1(r.nd)}</td><td>${f1(r.wd)}</td><td>${ok(r.wd_nd_ratio)?r.wd_nd_ratio.toFixed(2):'–'}</td><td>${num(r.articles)}</td></tr>`).join('');
+    const hd=k=>`<thead><tr><th>${k}</th><th>TDP</th><th>ACV %</th><th>Numeric dist %</th><th>Weighted dist %</th><th>WD ÷ ND</th><th>Articles</th></tr></thead>`;
+    const bm=(T.by_month||[]),cur=bm[bm.length-1]||{};
+    content.innerHTML+=`<p class="lead">TDP ${esc(T.latest)} · ${esc((T.files||[]).join(', '))} · TDP = sum of ACV % across SKUs. ${num(T.rows_dropped_duplicate)} duplicate rows and ${num(T.rows_dropped_bad_acv)} rows with no ACV % were left out.</p>
+     <div class="kpi-row">${kpi('TDP',f1(cur.tdp),`${esc(T.latest)} · MoM ${pc(T.mom_tdp_pct)}`)}${kpi('Average ACV %',f1(cur.acv),'shelf reach of a SKU')}${kpi('Numeric distribution',f1(cur.nd)+'%','outlets stocking us')}${kpi('Weighted distribution',f1(cur.wd)+'%','sales-weighted reach')}</div>`;
+    content.innerHTML+=card('TDP by chain',`${esc(T.latest)}`,`<table class="tbl">${hd('Chain')}<tbody>${rows(T.by_chain,'Chain')}</tbody></table>`);
+    content.innerHTML+=card('TDP by brand',`${esc(T.latest)}`,`<table class="tbl">${hd('Brand')}<tbody>${rows(T.by_brand,'Brand')}</tbody></table>`);
+    content.innerHTML+=card('TDP by state',`${esc(T.latest)}`,`<table class="tbl">${hd('State')}<tbody>${rows(T.by_state,'State')}</tbody></table>`);
+    const cv=chartInCard(content,'TDP by month','Sum of ACV % across SKUs.');
+    inventoryHealthState.charts.tdp=new Chart(cv,{type:'bar',data:{labels:bm.map(r=>r.Month),datasets:[{label:'TDP',data:bm.map(r=>r.tdp),backgroundColor:'#118DFF'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}});
+    if(window.TDP_FOCUS&&Array.isArray(window.TDP_FOCUS.rows)&&window.TDP_FOCUS.rows.length){renderTdpFocus(content,window.TDP_FOCUS);}   // also when real TDP is loaded
+    renderSjDistribution(content);
+    return;
+  }
+  const need=(T&&T.needed)||'PowerBI/RawDataFolders/TDP_Monthly/TDP_<Mon>_<YY>.csv';
+  content.innerHTML+=card('TDP: source file not supplied yet','TDP is not estimated',`<p class="lead">Real TDP needs: <b>${esc(need)}</b> (monthly, one row per article, chain and state, with ACV %, AIC, Numeric Distribution and Weighted Distribution). Column list and template: <code>_TEMPLATE_TDP_Monthly.csv</code>; request wording: <code>docs/NIELSEN_DATA_REQUEST.md</code>. Drop the file, run <code>python scripts/build_tdp.py</code>, and this view fills in (TDP, ACV, ND, WD by chain, brand, state and month). The Power BI measures are already written (DAX 05).</p>`);
+  const H=window.TDP_INHOUSE;
+  const draws=[];
+  if(H&&Array.isArray(H.total)&&H.total.length){draws.push(renderTdpInhouse(content,H));}
+  if(window.TDP_FOCUS&&Array.isArray(window.TDP_FOCUS.rows)&&window.TDP_FOCUS.rows.length){renderTdpFocus(content,window.TDP_FOCUS);}
+  renderSjDistribution(content);
+  if(N&&N.data_status==='GOVERNED'&&Array.isArray(N.fw_all)){
+    const me=N.fw_all.find(b=>b.n==='Mamaearth')||{};
+    content.innerHTML+=`<p class="lead">Nearest real distribution data today: Nielsen ${esc(N.market)} face wash, ${esc(N.reporting_period)}. This is brand distribution (WD / ND), not TDP.</p>
+     <div class="kpi-row">${kpi('Mamaearth weighted distribution',f1(me.wd)+'%','in the larger stores')}${kpi('Mamaearth numeric distribution',f1(me.nd)+'%','all stores')}${kpi('WD ÷ ND',ok(me.wd)&&ok(me.nd)&&me.nd>0?(me.wd/me.nd).toFixed(2):'–','above 1 = strong in big stores first')}${kpi('Share where listed (SAH)',f1(me.sah)+'%','share among stores that stock us')}</div>`;
+    content.innerHTML+=card('Face wash brands: weighted and numeric distribution','Nielsen, urban MT',`<table class="tbl"><thead><tr><th>Brand</th><th>Weighted dist %</th><th>Numeric dist %</th><th>WD ÷ ND</th><th>Share where listed %</th></tr></thead><tbody>${N.fw_all.slice(0,8).map(b=>`<tr><td>${esc(b.n)}</td><td>${f1(b.wd)}</td><td>${f1(b.nd)}</td><td>${ok(b.wd)&&ok(b.nd)&&b.nd>0?(b.wd/b.nd).toFixed(2):'–'}</td><td>${f1(b.sah)}</td></tr>`).join('')}</tbody></table>`);
+    if(Array.isArray(N.wd)&&Array.isArray(N.months)){
+      draws.push(()=>{const cv=chartInCard(content,'Mamaearth weighted distribution by month (Nielsen)','Face wash, urban MT.');
+      inventoryHealthState.charts.tdpWd=new Chart(cv,{type:'line',data:{labels:N.months,datasets:[{label:'Weighted distribution %',data:N.wd,borderColor:'#118DFF',backgroundColor:'#118DFF',pointRadius:2,tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>v+'%'}}}}});});
+    }
+  }
+  draws.forEach(f=>f&&f());   // charts last: card() writes innerHTML, which would wipe a canvas made earlier
+}
+
+// Article focus list (dashboard/tdp_focus.js, scripts/build_tdp_focus_articles.py). NOT TDP: no ACV % and no weighted distribution.
+// Per chain and brand: articles making 95% of FY27 YTD offtake NSV, plus articles new since Jan-26 and articles new to a chain after Apr-26.
+function renderTdpFocus(content,F){
+  const esc=x=>String(x==null||x===''?'\u2013':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const C=F.columns,ix=n=>C.indexOf(n),R=F.rows;
+  const chains=[...new Set(R.map(r=>r[ix('Chain')]))].sort(),brands=[...new Set(R.map(r=>r[ix('Brand')]))].sort();
+  const opt=a=>'<option value="">All</option>'+a.map(x=>`<option>${esc(x)}</option>`).join('');
+  const k=F.counts||{};
+  content.innerHTML+=`<p class="lead"><b>${esc(F.label)}</b> \u00b7 ${esc(F.period)} \u00b7 ${esc(F.rule)}. New to chain = no offtake in that chain in Apr-26, first seen later; offtake before Apr-26 is not in the data.</p>
+   <div class="kpi-row">${kpi('Chain-brand pairs',num(k.pairs),'in the list')}${kpi('Focus articles (rows)',num(k.rows),'chain \u00d7 brand \u00d7 article')}${kpi('Top-95% rows',num(k.top95),'make 95% of each chain-brand')}${kpi('New since Jan-26',num(k.new_jan26),'confirmed against primary')}${kpi('New to a chain',num(k.npi_chain),'offtake only')}</div>`;
+  content.innerHTML+=card('Article focus list','Filter, then Download CSV',`<div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+    <label>Chain <select id="tfChain" onchange="tdpFocusDraw()">${opt(chains)}</select></label><label>Brand <select id="tfBrand" onchange="tdpFocusDraw()">${opt(brands)}</select></label>
+    <label>List <select id="tfSel" onchange="tdpFocusDraw()"><option value="">All</option><option value="TOP95">Top 95%</option><option value="NEW_SINCE_JAN26">New since Jan-26</option><option value="NPI_NEW_TO_CHAIN">New to chain</option></select></label>
+    <button id="tfCsv" type="button" onclick="tdpFocusCsv()">Download CSV</button></div><div id="tfNote" class="lead"></div><div style="overflow-x:auto"><table class="tbl" id="tfTbl"></table></div>`);
+  const cols=['Chain','Brand','Article Description','Rank in Chain-Brand','FY27 YTD NSV (Rs L)','Avg Monthly NSV (Rs L)','Share %','Cum Share %','Selection','First Month in Chain'];
+  const sel=()=>{const c=document.getElementById('tfChain').value,b=document.getElementById('tfBrand').value,s=document.getElementById('tfSel').value;
+    return R.filter(r=>(!c||r[ix('Chain')]===c)&&(!b||r[ix('Brand')]===b)&&(!s||String(r[ix('Selection')]).split('+').includes(s)));};
+  window.tdpFocusDraw=()=>{const rows=sel(),shown=rows.slice(0,300);
+    document.getElementById('tfNote').textContent=`${rows.length} rows${rows.length>shown.length?' (first 300 shown, CSV has all)':''}.`;
+    document.getElementById('tfTbl').innerHTML='<thead><tr>'+cols.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr></thead><tbody>'+
+      shown.map(r=>'<tr>'+cols.map(h=>`<td>${esc(r[ix(h)])}</td>`).join('')+'</tr>').join('')+'</tbody>';};
+  window.tdpFocusCsv=()=>{
+    const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+    const csv=[C.map(q).join(',')].concat(sel().map(r=>r.map(q).join(','))).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='TDP_Focus_Articles.csv';a.click();};
+  tdpFocusDraw();   // inline handlers (not addEventListener): later content.innerHTML+= in renderTdp re-parses this markup
+}
+
+// In-house distribution view from our own offtake (dashboard/tdp_inhouse.js, scripts/build_tdp_inhouse.py). NOT TDP: no ACV % and no weighted distribution.
+// Stores selling = distinct stores with offtake; SKU listings = distinct store x SKU pairs; SKUs per store = listings / stores (like AIC).
+function renderTdpInhouse(content,H){
+  const ok=v=>typeof v==='number'&&isFinite(v),f1=v=>ok(v)?v.toFixed(1):'–',pc=v=>ok(v)?(v>0?'+':'')+v.toFixed(1)+'%':'–';
+  const esc=x=>String(x==null||x===''?'–':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const T=H.total,cur=T[T.length-1],prev=T[T.length-2]||null,mom=(a,b)=>prev&&b>0?(a/b-1)*100:null;
+  const last=cur.month,at=(rows)=>rows.filter(r=>r.month===last);
+  content.innerHTML+=`<p class="lead"><b>${esc(H.label)}</b> · ${esc(H.period)} · Brand Counter left out. Stores selling = stores with offtake in the month. SKU listings = distinct store × SKU pairs (our in-house distribution points). SKUs per store = listings ÷ stores. Store reach % = stores selling ÷ stores in the store master (the master also holds stores first seen in the offtake files, so reach reads high; use it for direction).</p>
+   <div class="kpi-row">${kpi('Stores selling',num(cur.stores),`${esc(last)} · MoM ${pc(prev?mom(cur.stores,prev.stores):null)}`)}${kpi('SKUs selling',num(cur.skus),`MoM ${pc(prev?mom(cur.skus,prev.skus):null)}`)}${kpi('SKU listings',num(cur.listings),`MoM ${pc(prev?mom(cur.listings,prev.listings):null)}`)}${kpi('SKUs per store',f1(cur.skus_per_store),'listings ÷ stores')}</div>`;
+  const tr=r=>`<td>${num(r.stores)}</td><td>${num(r.skus)}</td><td>${num(r.listings)}</td><td>${f1(r.skus_per_store)}</td>`;
+  const mrows=T.map((r,i)=>`<tr><td>${esc(r.month)}</td>${tr(r)}<td>${i?pc(T[i-1].listings>0?(r.listings/T[i-1].listings-1)*100:null):'–'}</td></tr>`).join('');
+  content.innerHTML+=card('In-house distribution by month',esc(H.label),`<table class="tbl"><thead><tr><th>Month</th><th>Stores selling</th><th>SKUs selling</th><th>SKU listings</th><th>SKUs per store</th><th>Listings MoM</th></tr></thead><tbody>${mrows}</tbody></table>`);
+  const crow=at(H.by_chain).sort((a,b)=>b.listings-a.listings).slice(0,15).map(r=>`<tr><td>${esc(r.chain)}</td>${tr(r)}<td>${num(r.master_stores)}</td><td>${r.reach_pct==null?'–':f1(r.reach_pct)+'%'}</td></tr>`).join('');
+  content.innerHTML+=card('By chain',`${esc(last)} · reach and SKUs per store show – where the chain's source has no store codes (Reliance Retail, Nykaa FSN, More Retail, V-Mart and others)`,`<table class="tbl"><thead><tr><th>Chain</th><th>Stores selling</th><th>SKUs selling</th><th>SKU listings</th><th>SKUs per store</th><th>Stores in master</th><th>Store reach</th></tr></thead><tbody>${crow}</tbody></table>`);
+  const srow=at(H.by_state).sort((a,b)=>b.listings-a.listings).slice(0,15).map(r=>`<tr><td>${esc(r.state)}</td>${tr(r)}<td>${num(r.master_stores)}</td><td>${f1(r.reach_pct)}${r.reach_pct==null?'':'%'}</td></tr>`).join('');
+  content.innerHTML+=card('By state',esc(last),`<table class="tbl"><thead><tr><th>State</th><th>Stores selling</th><th>SKUs selling</th><th>SKU listings</th><th>SKUs per store</th><th>Stores in master</th><th>Store reach</th></tr></thead><tbody>${srow}</tbody></table>`);
+  const prow=at(H.by_pack).sort((a,b)=>b.listings-a.listings).slice(0,12);
+  content.innerHTML+=card('By pack size',`${esc(last)} · stores selling each pack and SKU listings`,`<table class="tbl"><thead><tr><th>Pack</th><th>Stores selling</th><th>SKUs selling</th><th>SKU listings</th><th>NSV</th></tr></thead><tbody>${prow.map(r=>`<tr><td>${esc(r.pack)}</td><td>${num(r.stores)}</td><td>${num(r.skus)}</td><td>${num(r.listings)}</td><td>${crc(r.nsv)}</td></tr>`).join('')}</tbody></table>`);
+  return ()=>{const cv=chartInCard(content,'SKU listings and stores selling by month','In-house distribution points (listings) and stores selling. Not TDP.');
+  inventoryHealthState.charts.tdpInhouse=new Chart(cv,{type:'bar',data:{labels:T.map(r=>r.month),datasets:[{label:'SKU listings',data:T.map(r=>r.listings),backgroundColor:'#118DFF',yAxisID:'y'},{type:'line',label:'Stores selling',data:T.map(r=>r.stores),borderColor:'#E66C37',backgroundColor:'#E66C37',yAxisID:'y1'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true},y1:{position:'right',beginAtZero:true,grid:{drawOnChartArea:false}}}}});};
+}
+
+// ---- Sales Journey proxy KPIs (dashboard/sj_kpis.js, scripts/build_sj_kpis.py). Every block is a PROXY; the file says why. ----
+const _sjOk=v=>typeof v==='number'&&isFinite(v);
+const _sjF1=v=>_sjOk(v)?v.toFixed(1):'–';
+const _sjEsc=x=>String(x==null||x===''?'–':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Days 5 and 6: numeric and weighted distribution from our own store-level offtake (not Nielsen).
+function renderSjDistribution(content){
+  const S=window.SJ_KPIS&&window.SJ_KPIS.distribution;
+  if(!S||!Array.isArray(S.by_article)||!S.by_article.length) return;
+  const per=S.periods||[],chains=[...new Set(S.by_chain.map(r=>r.chain))].sort();
+  const opt=a=>'<option value="">All</option>'+a.map(x=>`<option>${_sjEsc(x)}</option>`).join('');
+  const last=per[0];
+  const act=S.by_chain.filter(r=>r.period===last);
+  const stores=act.reduce((t,r)=>t+(+r.active_stores||0),0);
+  const art=S.by_article.filter(r=>r.period===last);
+  content.innerHTML+=`<h3 class="sec" style="font-size:15px;margin:24px 0 4px">Numeric &amp; Weighted Distribution (in-house proxy)</h3>
+   <p class="lead"><b>${_sjEsc(S.label)}</b>. ${_sjEsc(S.denominator)} Brand Counter left out. Fixed period: the FY and Month filters do not apply.
+     Shown only for chains whose source carries store codes (${num(S.chains_without_store_identity.length)} chains do not: ${_sjEsc(S.chains_without_store_identity.join(', '))}).</p>
+   <div class="kpi-row">${kpi('Chains covered',num(act.length),_sjEsc(last))}${kpi('Active stores',num(stores),'stores with offtake in '+_sjEsc(last))}${kpi('Focus articles checked',num(art.length),'chain × article, top-95% lists')}${kpi('Missing store-article lines',num(art.reduce((t,r)=>t+(+r.missing_stores||0),0)),'stores not selling a focus article, '+_sjEsc(last))}</div>
+   ${card('ND and WD by chain and brand','Read WD against ND: WD above ND means the item sits in the bigger stores; WD below ND means the gaps are in the bigger stores',`<div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+     <label>Period <select id="sjDPer" onchange="sjDistDraw()">${per.map(x=>`<option>${_sjEsc(x)}</option>`).join('')}</select></label>
+     <label>Chain <select id="sjDChain" onchange="sjDistDraw()">${opt(chains)}</select></label></div><div style="overflow-x:auto"><table class="tbl" id="sjDTbl"></table></div>`)}
+   ${card('Distribution gaps: focus articles with the most stores still missing','Ranked by indicative NSV. Indicative = stores not selling × average NSV per selling store in the period (observed rate, not a forecast)',`<div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+     <label>Period <select id="sjGPer" onchange="sjGapDraw()">${per.map(x=>`<option>${_sjEsc(x)}</option>`).join('')}</select></label>
+     <label>Chain <select id="sjGChain" onchange="sjGapDraw()">${opt(chains)}</select></label>
+     <button type="button" onclick="sjGapCsv()">Download CSV</button></div><div id="sjGNote" class="lead"></div><div style="overflow-x:auto"><table class="tbl" id="sjGTbl"></table></div>`)}`;
+  window.sjDistDraw=()=>{
+    const p=document.getElementById('sjDPer').value,c=document.getElementById('sjDChain').value;
+    const rows=S.by_brand.filter(r=>r.period===p&&(!c||r.chain===c)).sort((a,b)=>b.active_stores-a.active_stores||a.chain.localeCompare(b.chain)||a.brand.localeCompare(b.brand));
+    document.getElementById('sjDTbl').innerHTML='<thead><tr><th>Chain</th><th>Brand</th><th>Active stores</th><th>Stores selling</th><th>ND %</th><th>WD %</th><th>WD − ND (pts)</th></tr></thead><tbody>'+
+      (rows.map(r=>`<tr><td>${_sjEsc(r.chain)}</td><td>${_sjEsc(r.brand)}</td><td>${num(r.active_stores)}</td><td>${num(r.stores_selling)}</td><td>${_sjF1(r.nd_pct)}%</td><td>${_sjF1(r.wd_pct)}%</td><td>${_sjOk(r.wd_pct)&&_sjOk(r.nd_pct)?(r.wd_pct-r.nd_pct).toFixed(1):'–'}</td></tr>`).join('')||'<tr><td colspan="7">No rows for this selection.</td></tr>')+'</tbody>';};
+  const gapRows=()=>{const p=document.getElementById('sjGPer').value,c=document.getElementById('sjGChain').value;
+    return S.by_article.filter(r=>r.period===p&&(!c||r.chain===c)&&r.missing_stores>0);};
+  window.sjGapDraw=()=>{const rows=gapRows(),shown=rows.slice(0,25);
+    document.getElementById('sjGNote').textContent=`${rows.length} chain × article lines with stores still missing${rows.length>shown.length?' (top 25 shown, CSV has all)':''}.`;
+    document.getElementById('sjGTbl').innerHTML='<thead><tr><th>Chain</th><th>Brand</th><th>Article</th><th>Active stores</th><th>Stores selling</th><th>ND %</th><th>WD %</th><th>Missing stores</th><th>Indicative NSV</th></tr></thead><tbody>'+
+      shown.map(r=>`<tr><td>${_sjEsc(r.chain)}</td><td>${_sjEsc(r.brand)}</td><td>${_sjEsc(r.article)}</td><td>${num(r.active_stores)}</td><td>${num(r.stores_selling)}</td><td>${_sjF1(r.nd_pct)}%</td><td>${_sjF1(r.wd_pct)}%</td><td>${num(r.missing_stores)}</td><td>${crc(r.indicative_lakh)}</td></tr>`).join('')+'</tbody>';};
+  window.sjGapCsv=()=>{const cols=['chain','brand','ean','article','period','active_stores','stores_selling','nd_pct','wd_pct','missing_stores','nsv_per_store','indicative_lakh'];
+    const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+    const csv=[cols.join(',')].concat(gapRows().map(r=>cols.map(k=>q(r[k])).join(','))).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='Distribution_Gaps_Proxy.csv';a.click();};
+  sjDistDraw();sjGapDraw();   // inline handlers (not addEventListener): later content.innerHTML+= re-parses this markup
+}
+// Day 11: PO value per sales-order line (proxy for average order value). Fixed period; no canvas, so it can sit inside a template string.
+function sjOrderLineCard(){
+  const O=window.SJ_KPIS&&window.SJ_KPIS.order_line_value;
+  if(!O||!Array.isArray(O.by_month)||!O.by_month.length) return '';
+  const rs=v=>_sjOk(v)?'₹'+Math.round(v).toLocaleString('en-IN'):'–';
+  const bm=O.by_month.slice(-6).map((r,i,a)=>{const pv=i?a[i-1].po_value_per_line_rs:null;
+    const mom=_sjOk(r.po_value_per_line_rs)&&_sjOk(pv)&&pv>0?((r.po_value_per_line_rs/pv-1)*100):null;
+    return `<tr><td>${_sjEsc(r.month)}</td><td>${num(r.so_lines)}</td><td>${crc(r.po_value_l)}</td><td>${rs(r.po_value_per_line_rs)}</td><td>${mom==null?'–':(mom>0?'+':'')+mom.toFixed(0)+'%'}</td></tr>`;}).join('');
+  const ch=(O.by_chain_ytd||[]).slice(0,12).map(r=>`<tr><td>${_sjEsc(r.chain)}</td><td>${num(r.so_lines)}</td><td>${crc(r.po_value_l)}</td><td>${rs(r.po_value_per_line_rs)}</td></tr>`).join('');
+  return `<h3 class="sec" style="font-size:15px;margin:24px 0 4px">Order-line value (proxy for average order value)</h3>
+   <p class="lead"><b>${_sjEsc(O.label)}</b>. ${_sjEsc(O.note)} Fixed period (the FY and Month filters do not apply).</p>
+   <div class="grid g2">${card('MT PO value per sales-order line, last 6 months','PO value ÷ sales-order lines; MoM is the change in value per line',`<table class="tbl"><thead><tr><th>Month</th><th>SO lines</th><th>PO value</th><th>Value per line</th><th>MoM</th></tr></thead><tbody>${bm}</tbody></table>`)}
+   ${card('By chain, '+_sjEsc(O.fy)+' year to date','Top 12 chains by PO value. A chain with few large lines (for example D-Mart) and one with many small lines read very differently',`<table class="tbl"><thead><tr><th>Chain</th><th>SO lines</th><th>PO value</th><th>Value per line</th></tr></thead><tbody>${ch}</tbody></table>`)}</div>`;
+}
+// Day 16: promotion break-even calculator. Required volume uplift = d / (m - d); d = depth x Honasa funding share x MRP/NSV, m = margin % of NSV.
+function sjBreakevenCard(){
+  const B=window.SJ_KPIS&&window.SJ_KPIS.breakeven_inputs;
+  if(!B||!Array.isArray(B.rows)||!B.rows.length) return '';
+  const be=(r,fund)=>{const d=r.avg_offer_pct*fund/100*r.mrp_to_nsv,m=r.margin_pct_of_nsv;
+    if(!_sjOk(d)||!_sjOk(m)) return {txt:'–',d:null};
+    return d>=m?{txt:'never (discount ≥ margin)',d}:{txt:(d/(m-d)*100).toFixed(0)+'%',d};};
+  window.sjBeDraw=()=>{const ch=document.getElementById('sjBeC').value;
+    document.getElementById('sjBeTbl').innerHTML='<thead><tr><th>Chain</th><th>Avg offer depth (MRP)</th><th>Margin % of NSV</th><th>MRP \u00f7 NSV</th><th>Break-even uplift if Honasa funds 100% (upper bound)</th><th>if 50%</th><th>if 25%</th></tr></thead><tbody>'+
+      B.rows.filter(r=>!ch||r.chain===ch).map(r=>`<tr><td>${_sjEsc(r.chain)}</td><td>${_sjF1(r.avg_offer_pct)}%</td><td>${_sjF1(r.margin_pct_of_nsv)}%</td><td>${_sjOk(r.mrp_to_nsv)?r.mrp_to_nsv.toFixed(2):'\u2013'}</td><td><b>${be(r,100).txt}</b></td><td>${be(r,50).txt}</td><td>${be(r,25).txt}</td></tr>`).join('')+'</tbody>';};
+  window.sjBeCalc=()=>{const v=id=>parseFloat(document.getElementById(id).value),dep=v('sjBeD'),fund=v('sjBeFu'),mar=v('sjBeM'),ratio=v('sjBeR');
+    const o=document.getElementById('sjBeOut');
+    if(![dep,fund,mar,ratio].every(_sjOk)){o.textContent='Enter all four numbers.';return;}
+    const d=dep*fund/100*ratio;o.textContent=d>=mar?`Discount borne (${d.toFixed(1)}% of NSV) is at or above margin (${mar.toFixed(1)}%): no volume uplift breaks even.`:
+      `Discount borne ${d.toFixed(1)}% of NSV on a ${mar.toFixed(1)}% margin: the promotion needs about +${(d/(mar-d)*100).toFixed(0)}% volume over the baseline just to break even (before any post-promotion dip).`;};
+  const first=B.rows[0];
+  return `<h3 class="sec" style="font-size:15px;margin:24px 0 4px">Promotion break-even (calculator)</h3>
+   <p class="lead"><b>${_sjEsc(B.label)}</b>. ${_sjEsc(B.formula)} ${B.notes.map(_sjEsc).join(' ')}</p>
+   ${card('Break-even uplift by chain','No file says what share of the discount Honasa funds, so three cases are shown. 100% is an upper bound. "never" means the discount borne is at or above the margin.',`<div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+     <label>Chain <select id="sjBeC" onchange="sjBeDraw()"><option value="">All</option>${B.rows.map(r=>`<option>${_sjEsc(r.chain)}</option>`).join('')}</select></label></div><div style="overflow-x:auto"><table class="tbl" id="sjBeTbl"></table></div>`)}
+   ${card('Check one promotion','Type your own numbers: offer depth %, funding share %, margin % of NSV, MRP ÷ NSV as a ratio',`<div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+     <label>Offer depth % <input id="sjBeD" type="number" step="0.1" value="${first.avg_offer_pct}" oninput="sjBeCalc()" style="width:90px"></label>
+     <label>Honasa funds % <input id="sjBeFu" type="number" step="1" value="100" oninput="sjBeCalc()" style="width:90px"></label>
+     <label>Margin % of NSV <input id="sjBeM" type="number" step="0.1" value="${first.margin_pct_of_nsv}" oninput="sjBeCalc()" style="width:90px"></label>
+     <label>MRP ÷ NSV <input id="sjBeR" type="number" step="0.01" value="${first.mrp_to_nsv}" oninput="sjBeCalc()" style="width:90px"></label></div><p class="lead" id="sjBeOut"></p>`)}`;
+}
+// Latest offtake month with chains still pending: exploratory estimate (chain's own last-3-month average), shown apart from actuals.
+// Block built by build_dashboard_data.py (_add_exploratory_offtake); never part of any total, trend or YoY.
+function exploratoryOfftakeCard(){
+  const X=D.offtake&&D.offtake.exploratory_fy27;
+  if(!X||!Array.isArray(X.rows)||!X.rows.length) return '';
+  const ok=v=>typeof v==='number'&&isFinite(v),f=v=>ok(v)?v.toLocaleString('en-IN',{minimumFractionDigits:1,maximumFractionDigits:1}):'–';
+  const esc=s=>String(s==null||s===''?'–':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fyx=(D.detail_meta&&D.detail_meta.fyx_primary&&D.detail_meta.fyx_primary.FY27)||{};
+  const pm=Array.isArray(fyx.months_canon)?fyx.months_canon:[];
+  const primaryMissing=pm.length&&pm.indexOf(X.month)<0;
+  const om=D.offtake.months_fy27||[],mv=D.offtake.monthly_fy27||[],i=om.indexOf(X.month);
+  const prev=i>0?mv[i-1]:null,act=X.actual_month_total;
+  const tr=X.rows.map(r=>`<tr><td>${esc(r.name)}</td>${(r.l3m||[]).map(v=>`<td>${f(v)}</td>`).join('')}<td><b>${f(r.estimate)}</b></td><td>${esc(r.tracker_status)}</td></tr>`).join('');
+  return card(`${esc(X.month)} offtake: actuals and exploratory estimate for pending chains`,
+    `Actuals are what has arrived. The estimate is each pending chain's own last-3-month average and is NOT in any total, trend or YoY on this dashboard. ${primaryMissing?esc(X.month)+' Primary is not loaded yet, so Primary vs Offtake comparisons stop at '+esc(pm[pm.length-1])+'.':''}`,
+    `<div class="kpi-row">${kpi(esc(X.month)+' actual (₹ L)',f(act),prev?`vs ${esc(om[i-1])}: ${f(act-prev)} (${((act/prev-1)*100).toFixed(1)}%), partial month`:'partial month')}${kpi('Exploratory estimate, '+X.pending_chains+' pending chains (₹ L)',f(X.estimate_total),'L3M average per chain')}${kpi('Actual + estimate (₹ L)',f(X.actual_plus_estimate),'exploratory view only')}</div>
+     <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Pending chain</th>${(X.window||[]).map(m=>`<th>${esc(m)}</th>`).join('')}<th>Estimate (L3M avg)</th><th>Tracker status</th></tr></thead><tbody>${tr}</tbody></table></div>
+     <p class="note">${esc(X.basis)}</p>`);
+}
+function sjBreakevenInit(){ if(document.getElementById('sjBeTbl')){sjBeDraw();sjBeCalc();} }
+
+// State, pack size and LFL / NFL store cuts (offtake, Apr-Aug FY27 vs same months last year) from dashboard/store_cuts.js,
+// written by scripts/build_store_cuts.py. Fixed period: the FY / Month filters do not apply. Values are Rs lakh (crc() shows L / Cr).
+function renderStoreCuts(content){
+  const S=window.STORE_CUTS;
+  if(!S||!Array.isArray(S.by_chain)){content.innerHTML+=card('State, Pack & Store Type','Not available','<p class="lead">store_cuts.js is missing. Run scripts/build_store_cuts.py.</p>');return;}
+  const ok=v=>typeof v==='number'&&isFinite(v),pc=v=>ok(v)?(v>0?'+':'')+v.toFixed(0)+'%':'–';
+  const sum=(a,k)=>a.reduce((t,r)=>t+(+r[k]||0),0);
+  const lflTy=sum(S.by_chain,'lfl_ty'),lflLy=sum(S.by_chain,'lfl_ly'),newTy=sum(S.by_chain,'new_ty'),reTy=sum(S.by_chain,'restart_ty');
+  const g=lflLy>0?(lflTy/lflLy-1)*100:null,lost=S.lost||{};
+  const st=(S.by_state||[]).filter(r=>r.State),ch=(S.by_chain||[]).filter(r=>r.lfl_stores+r.nfl_stores+r.noly_stores>0);
+  const esc=x=>String(x==null||x===''?'–':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const lfl=(r)=>(r.lfl_stores+r.nfl_stores===0&&r.noly_stores>0)?`<td colspan="7">No last-year store data (state-level only): ${num(r.noly_stores)} stores · ${crc(r.noly_ty)} NSV, not in LFL</td>`:`<td>${num(r.lfl_stores)}</td><td>${num(r.new_stores)}</td><td>${num(r.restart_stores)}</td><td>${crc(r.lfl_ty)}</td><td>${crc(r.new_ty)}</td><td>${crc(r.restart_ty)}</td><td>${pc(r.lfl_growth_pct)}</td>`;
+  content.innerHTML+=`<p class="lead">${esc(S.period)} · Offtake, Brand Counter left out · fixed period (the FY and Month filters do not apply). LFL = sold this year and in the same months last year. NFL = no sales last year in those months: New (none anywhere last year) or Restarted (sold in Sep-Mar). Lost = sold last year, nothing this year. Reliance Retail has last year at state level only, so it is kept out of LFL.</p>
+   <div class="kpi-row">${kpi('LFL stores NSV',crc(lflTy),`${num(S.stores&&S.stores.LFL)} stores · ${pc(g)} vs last year`)}${kpi('New stores NSV',crc(newTy),`${num(S.stores&&S.stores.New)} stores with no sales last year at all`)}${kpi('Restarted stores NSV',crc(reTy),`${num(S.stores&&S.stores.Restarted)} stores that sold last year in other months (Sep-Mar)`)}${kpi('Lost stores',num(lost.stores),`${crc(lost.ly_nsv)} last year, nothing this year`)}${kpi('No LY store data',num(S.stores&&S.stores['No LY store data']),'Reliance Retail non-counter')}</div>`;
+  content.innerHTML+=card('LFL vs NFL by state',`Top ${Math.min(st.length,15)} states by NSV`,`<table class="tbl"><thead><tr><th>State</th><th>LFL stores</th><th>New stores</th><th>Restarted</th><th>LFL NSV</th><th>New NSV</th><th>Restarted NSV</th><th>LFL growth</th></tr></thead><tbody>${st.slice(0,15).map(r=>`<tr><td>${esc(r.State)}</td>${lfl(r)}</tr>`).join('')}</tbody></table>`);
+  content.innerHTML+=card('LFL vs NFL by chain','Lost = stores that sold last year and nothing this year',`<table class="tbl"><thead><tr><th>Chain</th><th>LFL stores</th><th>New stores</th><th>Restarted</th><th>LFL NSV</th><th>New NSV</th><th>Restarted NSV</th><th>LFL growth</th><th>Lost</th></tr></thead><tbody>${ch.slice(0,15).map(r=>`<tr><td>${esc(r.Chain)}</td>${lfl(r)}<td>${r.lost_stores==null?'–':num(r.lost_stores)}</td></tr>`).join('')}</tbody></table>`);
+  const pk=(S.by_pack||[]).slice(0,10);
+  content.innerHTML+=card('Pack size table','Share, stores selling and MoM',`<table class="tbl"><thead><tr><th>Pack</th><th>NSV</th><th>Share</th><th>Stores selling</th><th>MoM</th></tr></thead><tbody>${pk.map(x=>`<tr><td>${esc(x.pack)}</td><td>${crc(x.nsv)}</td><td>${ok(x.share_pct)?x.share_pct.toFixed(1)+'%':'–'}</td><td>${num(x.stores)}</td><td>${pc(x.mom_pct)}</td></tr>`).join('')}</tbody></table>`);
+  // Sales by zone, brand and sub-category (this year, split by store type). Last year has no brand or sub-category in the store file: growth only for zones.
+  const sc=(rows,key,head,extra)=>`<table class="tbl"><thead><tr><th>${head}</th>${extra?'<th>'+extra+'</th>':''}<th>NSV</th><th>Share</th><th>LFL stores NSV</th><th>New</th><th>Restarted</th><th>MoM (Aug vs Jul)</th>${key==='zone'?'<th>YoY (dashboard zone totals)</th>':''}<th>Stores</th></tr></thead><tbody>${(rows||[]).map(r=>`<tr><td>${esc(r[key])}</td>${extra?'<td>'+esc(r.category)+'</td>':''}<td>${crc(r.ty)}</td><td>${ok(r.share_pct)?r.share_pct.toFixed(1)+'%':'–'}</td><td>${crc(r.lfl_ty)}</td><td>${crc(r.new_ty)}</td><td>${crc(r.restart_ty)}</td><td>${pc(r.mom_pct)}</td>${key==='zone'?'<td>'+pc(r.yoy_pct)+'</td>':''}<td>${num(r.stores)}</td></tr>`).join('')}</tbody></table>`;
+  if(Array.isArray(S.zone_sales)){
+    content.innerHTML+=card('Sales by zone','Store-file zones (owner zone rules). Zone YoY uses the dashboard zone totals for the same five months, which differ slightly for West, North and Central.',sc(S.zone_sales,'zone','Zone'));
+    content.innerHTML+=card('Sales by brand','This year only: last year has no brand in the store file, so no brand YoY.',sc(S.brand_sales,'brand','Brand'));
+    content.innerHTML+=card('Sales by sub-category',`Top 15 of ${(S.subcat_sales||[]).length} sub-categories · this year only: last year has no sub-category in the store file.`,sc((S.subcat_sales||[]).slice(0,15),'subcategory','Sub-category','Category'));
+  }
+  const MV=S.movers;
+  if(MV&&Array.isArray(MV.top_gainers)){
+    const mr=r=>`<tr><td>${esc(r.store)}</td><td>${esc(r.state)}</td><td>${crc(r.ly)}</td><td>${crc(r.ty)}</td><td>${pc(r.growth_pct)}</td><td>${num(r.ly_months)}</td></tr>`;
+    const mh='<thead><tr><th>Store</th><th>State</th><th>Last year</th><th>This year</th><th>Growth</th><th>LY months</th></tr></thead>';
+    content.innerHTML+=card('Biggest store movers (same stores)',`Only stores with ${MV.min_ly_months}+ months of sales last year: ${num(MV.eligible_stores)} stores. ${num(MV.thin_history_stores)} stores with less history are left out of store-level growth. Ranked by rupee change.`,`<table class="tbl">${mh}<tbody><tr><td colspan="6"><b>Top 10 gainers</b></td></tr>${MV.top_gainers.map(mr).join('')}<tr><td colspan="6"><b>Top 10 decliners</b></td></tr>${MV.top_decliners.map(mr).join('')}</tbody></table>`);
+  }
+  const top=st.slice(0,8),c1=chartInCard(content,'State cut: NSV by store type','LFL, new, restarted and no-last-year-data stores, top 8 states.');
+  inventoryHealthState.charts.storecutsState=new Chart(c1,{type:'bar',data:{labels:top.map(r=>r.State),datasets:[
+    {label:'LFL stores',data:top.map(r=>r.lfl_ty),backgroundColor:'#118DFF'},{label:'New stores',data:top.map(r=>r.new_ty),backgroundColor:'#E66C37'},{label:'Restarted stores',data:top.map(r=>r.restart_ty),backgroundColor:'#F2A65A'},{label:'No LY store data',data:top.map(r=>r.noly_ty),backgroundColor:'#C8C6C4'}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${crc(c.parsed.y)}`}}},scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:crcTick}}}}});
+  const c2=chartInCard(content,'Pack size cut: share of NSV (g / ml)','Pack size is FY27 only; last year has no pack in the store file. MoM is Aug vs Jul.');
+  inventoryHealthState.charts.storecutsPack=new Chart(c2,{type:'bar',data:{labels:pk.map(x=>x.pack),datasets:[{label:'Share of NSV %',data:pk.map(x=>x.share_pct),backgroundColor:'#118DFF'}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.parsed.y}% of NSV · MoM ${pc(pk[c.dataIndex].mom_pct)}`}}},scales:{y:{beginAtZero:true,ticks:{callback:v=>v+'%'}}}}});
+}
+
+// Nielsen market share (Facewash + Shampoo) from dashboard/nielsen.js, written by
+// scripts/build_nielsen_dashboard.py --emit-js. Only governed payloads are written.
+// Latest Nielsen month is shown; the FY filter does not apply to it.
+function renderNielsenShare(content,N){
+  const ok=v=>typeof v==='number'&&isFinite(v),f1=(v,d=1)=>ok(v)?v.toFixed(d):'–',sg=(v,d=1,u='')=>ok(v)?(v>0?'+':'')+v.toFixed(d)+u:'–',n0=v=>ok(v)?Math.round(v).toLocaleString('en-IN'):'–';
+  const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const pretty=s=>String(s||'').split(' ').map(w=>w.length<=3?w.toUpperCase():w.charAt(0)+w.slice(1).toLowerCase()).join(' ');
+  const L=(N.months||[]).length-1,mon=(N.months||[])[L]||'–',ya=(N.months||[]).indexOf(mon.replace(/\d+$/,m=>String(+m-1).padStart(2,'0')));
+  const sh=N.shampoo||{},me=(N.fw_all||[]).find(b=>b.n==='Mamaearth')||{},shMe=(sh.brands||[]).find(b=>b.n==='Mamaearth')||{};
+  const fwShare=N.ms?N.ms[L]:null,dpp=ya>=0&&N.ms?fwShare-N.ms[ya]:null,shShare=shMe.ms;
+  const chip=cls=>`<span style="display:inline-block;font-size:10px;font-weight:700;border-radius:10px;padding:1px 8px;background:${cls==='Present'?'#E3F4EA':cls==='Under-indexed'||cls==='Under-weight'?'#FDF0D8':'#FBE4E1'};color:${cls==='Present'?'#1E7B4B':cls==='Under-indexed'||cls==='Under-weight'?'#9A6700':'#B3261E'}">${esc(cls)}</span>`;
+  const brandTbl=(rows,delta,unit)=>`<table class="tbl"><thead><tr><th>Brand</th><th>Share %</th><th>Δ ${unit} YoY</th><th>NSV ₹ Cr</th><th>WD %</th></tr></thead><tbody>${rows.map(b=>`<tr><td>${esc(b.n)}</td><td>${f1(b.ms)}</td><td>${delta(b)}</td><td>${f1(b.nsv)}</td><td>${f1(b.wd)}</td></tr>`).join('')}</tbody></table>`;
+  const fwTop=(N.fw_all||[]).filter(b=>ok(b.ms)).sort((a,b)=>b.ms-a.ms).slice(0,8),shTop=(sh.brands||[]).filter(b=>ok(b.ms)).sort((a,b)=>b.ms-a.ms).slice(0,8);
+  content.innerHTML=`<div class="kpi-row">
+      <div class="kpi-card"><div class="kpi-label">Facewash share · ${esc(mon)}</div><div class="kpi-value">${f1(fwShare)}%</div><div class="note">${sg(dpp,1,' pp YoY')}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Shampoo share · ${esc(sh.month||'–')}</div><div class="kpi-value">${f1(shShare)}%</div><div class="note">${sg(shMe.yoy_bps,0,' bps YoY')}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Facewash WD % / stores</div><div class="kpi-value">${f1(N.wd?N.wd[L]:null)}</div><div class="note">${n0(N.stores?N.stores[L]:null)} stores</div></div>
+      <div class="kpi-card"><div class="kpi-label">Shampoo WD % / stores</div><div class="kpi-value">${f1(shMe.wd)}</div><div class="note">${n0(shMe.stores)} stores</div></div></div>`+
+    card('Competitive Market Share — Nielsen '+esc(N.market||''),esc(N.unit||'')+'. Source: '+esc(N.source_reference||'')+'. Latest month only; the FY filter does not apply.',
+      `<div class="chartbox">${chartDlHtml('nielsenTrend')}<canvas id="nielsenTrend"></canvas></div>
+       <div class="grid g2"><div><h4>Facewash · top 8 brands</h4>${brandTbl(fwTop,b=>sg(b.pp,1,' pp'),'pp')}</div>
+       <div><h4>Shampoo · top 8 brands</h4>${brandTbl(shTop,b=>sg(b.yoy_bps,0,' bps'),'bps')}</div></div>`)+
+    (N.price_volume?card('Price and volume: how much of the growth was volume','Nielsen consumer offtake, '+esc(N.market||'')+', this month vs a year ago. Price per ml also moves with pack mix.',
+      `<table class="tbl"><thead><tr><th>Category</th><th>Brand</th><th>Value YoY %</th><th>Volume YoY %</th><th>Price/ml YoY %</th><th>Volume effect ₹ Cr</th><th>Price / mix effect ₹ Cr</th></tr></thead><tbody>${[['Facewash',N.price_volume.nielsen.facewash],['Shampoo',N.price_volume.nielsen.shampoo]].map(([c,a])=>(a||[]).map(r=>`<tr><td>${c}</td><td>${esc(r.name)}</td><td>${sg(r.value_yoy,1)}</td><td>${sg(r.volume_yoy,1)}</td><td>${sg(r.price_yoy,1)}</td><td>${sg(r.vol_effect_cr,2)}</td><td>${sg(r.price_effect_cr,2)}</td></tr>`).join('')).join('')}</tbody></table>`):'')+
+    (N.account_share&&N.account_share.chains?card('Our share inside each chain, and the Facewash plan','Retailer-side files (Lulu, More Retail, Wellness Forever, Reliance), Rs lakh; Reliance is gross sales as supplied and its brand counters are a separate line, so compare shares, not rupees. Lulu and More cover categories where we sell; More Retail months before Jun 26 are on a smaller scope. Full detail, white space and zone / state cuts: Chain Share &amp; Plan tab of market-share.html.',
+      `<table class="tbl"><thead><tr><th>Chain</th><th>Month</th><th>Account sales ₹L</th><th>Our sales ₹L</th><th>Share %</th><th>Account MoM %</th><th>Our MoM %</th><th>Face wash share %</th></tr></thead><tbody>${Object.entries(N.account_share.chains).map(([n,c])=>`<tr><td>${esc(n)}</td><td>${esc(c.latest)}</td><td>${n0(c.account_latest)}</td><td>${n0(c.honasa_latest)}</td><td>${f1(c.share_latest,2)}</td><td>${sg(c.account_mom_pct,1)}</td><td>${sg(c.honasa_mom_pct,1)}</td><td>${f1(c.fw_share_latest,1)}</td></tr>`).join('')}</tbody></table>
+       <h4>Plan to lift Facewash share</h4><table class="tbl"><thead><tr><th>Lever</th><th>Action</th><th>₹ Cr / month</th><th>Owner</th><th>Timeline</th></tr></thead><tbody>${((N.account_share.facewash_plan||{}).levers||[]).map(l=>`<tr><td>${esc(l.lever)}</td><td>${esc(l.action)}</td><td>${f1(l.size_cr_month,2)}</td><td>${esc(l.owner)}</td><td>${esc(l.timeline)}</td></tr>`).join('')}</tbody></table>
+       <p class="note">Levers overlap, so the total (₹${f1((N.account_share.facewash_plan||{}).total_cr_month,2)} Cr a month) is an upper bound, not a forecast.</p>`):'')+
+    (N.visit_cities&&N.visit_cities.cities?card('Corporate-visit cities and the store master','Store master with city details; internal offtake Apr–Aug, Rs lakh, Brand Counter separate. Thane and Navi Mumbai are in the Mumbai beats; near-listed cities (Mohali, Panchkula, Ernakulam, Howrah) are a third option and are not added to the listed city.',
+      `<table class="tbl"><thead><tr><th>Region</th><th>City</th><th>Beats</th><th>Stores</th><th>NSV Apr–Aug ₹L</th><th>Near-listed ₹L</th></tr></thead><tbody>${N.visit_cities.cities.slice().sort((a,b)=>(b.NSV_total_exBC||0)-(a.NSV_total_exBC||0)).slice(0,12).map(c=>`<tr><td>${esc(c.Region)}</td><td>${esc(c.City)}</td><td>${c.Beats}</td><td>${n0(c.Stores)}</td><td>${n0(c.NSV_total_exBC)}</td><td>${c.Near_listed_NSV>0?n0(c.Near_listed_NSV):'–'}</td></tr>`).join('')}</tbody></table><p class="note">${n0(N.visit_cities.coverage.in_master_file)} of ${n0(N.visit_cities.coverage.stores_sold)} selling stores are in the Jan–Jun 26 store list (${f1(N.visit_cities.coverage.nsv_in_master_pct,0)}% of NSV). Full city and store list: Chains &amp; Packs tab of market-share.html and the city workbook.</p>`):'')+
+    card('Which chains carried the growth','Honasa internal offtake, ex Reliance Brand Counter (offtake basis only). Internal NSV is not Nielsen consumer offtake: read the link to share gain as direction.',
+      `<table class="tbl"><thead><tr><th>Chain</th><th>NSV ₹L</th><th>Share %</th><th>Last yr ₹L</th><th>Growth %</th><th>Share of growth %</th></tr></thead><tbody>${((N.chains||{}).contribution||[]).slice(0,6).map(c=>`<tr><td>${esc(pretty(c.Chain))}</td><td>${n0(c.ty)}</td><td>${f1(c.share_ty_pct)}</td><td>${n0(c.ly)}</td><td>${sg(c.growth_pct,0)}</td><td>${f1(c.share_of_growth_pct,0)}</td></tr>`).join('')||'<tr><td colspan="6">No chain data.</td></tr>'}</tbody></table>`)+
+    ['fw_pack_gap','sh_pack_gap'].map(k=>{const G=N[k];if(!G)return '';const rows=(G.rows||[]).filter(r=>r.cat_share>=1||r.me_amount>0&&r.cat_share>=0.3).sort((a,b)=>b.cat_share-a.cat_share).slice(0,10);
+      return card((k==='fw_pack_gap'?'Facewash':'Shampoo')+' packs: where we are present and not present',esc((G.note||'')+' Packs above 1% of the category, and any pack we sell.'),
+        `<table class="tbl"><thead><tr><th>Pack ml</th><th>Category share %</th><th>Our share in pack %</th><th>Status</th><th>Gap ₹ Cr / month</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.size)}</td><td>${f1(r.cat_share)}</td><td>${f1(r.me_share_in_pack)}</td><td>${chip(r.status)}</td><td>${r.opp_cr>0?f1(r.opp_cr,2):'–'}</td></tr>`).join('')||'<tr><td colspan="5">No packs.</td></tr>'}</tbody></table>`);}).join('')+
+    card('Chain × range × pack: states still to fill','Internal offtake, Mamaearth shampoo and face wash.',
+      `<table class="tbl"><thead><tr><th>Chain</th><th>Category</th><th>Range</th><th>Pack</th><th>NSV ₹L</th><th>States</th><th>Missing</th></tr></thead><tbody>${((N.chains||{}).range_pack||[]).filter(r=>r.States_present<r.States_in_chain&&r.NSV_lakh>=20).sort((a,b)=>b.NSV_lakh-a.NSV_lakh).slice(0,10).map(r=>`<tr><td>${esc(pretty(r.Chain))}</td><td>${esc(r.Category)}</td><td>${esc(r.Range)}</td><td>${esc(r.Pack)}</td><td>${n0(r.NSV_lakh)}</td><td>${r.States_present} of ${r.States_in_chain}</td><td>${esc((r.Missing_states||'–').slice(0,70))}</td></tr>`).join('')||'<tr><td colspan="7">None.</td></tr>'}</tbody></table>`)+
+    `<p class="note">Full Nielsen cut with trend, pack tables, deck state exposure and the 90-day tracker: <code>market-share.html</code> (built from the same governed payload).</p>`;
+  const k=document.getElementById('nielsenTrend');
+  if(k&&N.months){const fwSer=N.ms||[],shSer=(sh.series&&sh.series.ms)||[],shMonths=sh.months||[];
+    demandPlanningState.charts.nielsen=new Chart(k,{type:'line',data:{labels:N.months,datasets:[
+      {label:'Facewash share %',data:fwSer,borderColor:'#2563EB',backgroundColor:'transparent',tension:.3,pointRadius:1.5},
+      {label:'Shampoo share %',data:N.months.map(m=>{const i=shMonths.indexOf(m);return i>=0&&ok(shSer[i])?shSer[i]:null;}),borderColor:'#059669',backgroundColor:'transparent',tension:.3,pointRadius:1.5,spanGaps:true}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'},tooltip:{callbacks:{label:c=>c.dataset.label+': '+f1(c.parsed.y)+'%'}}},scales:{y:{beginAtZero:true,ticks:{callback:v=>v+'%'}},x:{grid:{display:false}}}}});}
 }
 
 function destroyDemandPlanningCharts(){
@@ -1221,6 +1594,8 @@ function buildDemandPlanning(){
           `${num(_pm.n_promos||promoData.length)} promo lines · blended depth ${_pm.avg_depth!=null?Number(_pm.avg_depth).toFixed(1)+'%':'–'}`,
           `<table class="tbl"><thead><tr><th>Chain</th><th>Promo lines</th><th>Avg depth %</th><th>Brands</th></tr></thead><tbody>${promoData.map(c=>`<tr><td>${drillLink('Chain',c.name)}</td><td>${num(c.promos)}</td><td>${c.avg_depth!=null?Number(c.avg_depth).toFixed(1)+'%':'–'}</td><td>${Array.isArray(c.brands)?c.brands.length:(c.brands!=null?c.brands:'–')}</td></tr>`).join('')}</tbody></table>
            <p class="note">Spend, uplift and ROI are not in the promo source — add them to the promo master to enable ROI analysis here.</p>`);
+        content.innerHTML+=sjBreakevenCard();
+        sjBreakevenInit();
         wireDrillLinks(content);
       }
 
@@ -1261,6 +1636,7 @@ function buildDemandPlanning(){
       // invented -- there is no share/market_share/competitors block anywhere in
       // DASH. On a leadership surface those numbers could be quoted in a review,
       // so they are removed and the required source is named instead.
+      if(window.NIELSEN&&window.NIELSEN.data_status==='GOVERNED'){renderNielsenShare(content,window.NIELSEN);return;}
       content.innerHTML+=card('Competitive Market Share','source not available',
         `<p class="lead">No market-share data exists in this build.</p>
          <p class="note">To populate this view, supply a Nielsen / RMS market-share export
@@ -1404,7 +1780,7 @@ function renderChannelSubview(chains,brands,channels,primYr,fy,yrLab){
         usedChannelFallback=validChannels.length>0;
       }
     }
-    const fallbackFyLabel=primYr==='fy26'?'FY25':primYr==='fy27'?'FY26':'FY25';
+    const fallbackFyLabel=primYr==='fy27'?'FY26':'the prior FY';
     const fallbackDisclaimer=(usedChainFallback||usedChannelFallback)
       ?`<div class="fynote" style="margin:0 0 14px"><b>No ${(yrLab[primYr]||primYr)} Primary chain data available.</b> Showing ${fallbackFyLabel} figures instead, labeled as ${(yrLab[primYr]||primYr)} below -- treat these as ${fallbackFyLabel} actuals, not real ${(yrLab[primYr]||primYr)} numbers.</div>`
       :'';
@@ -1466,9 +1842,10 @@ function renderChannelSubview(chains,brands,channels,primYr,fy,yrLab){
       ${card('Cumulative Rank & Running Total (by Chain)','Same figures as above, ranked with running % of total NSV',`<table class="tbl"><thead><tr><th>Rank</th><th>Chain</th><th>${yrLab[primYr]||primYr}</th><th>Cumulative %</th></tr></thead><tbody>${rankRows}</tbody></table>`)}
       ${card(`Channel Split (${yrLab[primYr]||primYr})`,`${validChannels.length} channels${dimUnsupportedNote(['Chain','Zone','Brand','State'],'the channel split')}`,`<table class="tbl"><thead><tr><th>Channel</th><th>NSV</th><th>Share</th></tr></thead><tbody>${chRows}</tbody></table>`)}
       <div class="grid g2">
-        ${_trend.length?card('Primary Sales Trend',_trendSub,cv('chanPrimTrend')):card('Primary Sales Trend',_trendSub,'<p class="lead">Primary billing extracts in this repo start Apr\'25 (FY26); FY25 has Distributor Secondary only. See docs/DATA_AVAILABILITY_MATRIX.md.</p>')}
+        ${_trend.length?card('Primary Sales Trend',_trendSub,cv('chanPrimTrend')):card('Primary Sales Trend',_trendSub,'<p class="lead">Primary billing extracts in this repo start Apr\'25 (FY26). See docs/DATA_AVAILABILITY_MATRIX.md.</p>')}
         ${card('Channel Contribution','% share by channel',cv('chanChanSplit',true))}
-      </div>`;
+      </div>
+      ${sjOrderLineCard()}`;
     wireDrillLinks(content);
 
     // Guardrail #3: Canvas instantiation with state tracking
@@ -1638,19 +2015,20 @@ function buildInventoryHealth(){
   // store count (distinct Site Code) per FY from store x article offtake;
   // an FY or chain without store-level Site Code shows '–', never 0.
   const _posFy=(o&&o.pos_stores&&o.pos_stores[fyR])||null;
-  const _activeStores = u.active_stores!=null ? u.active_stores : '–';
+  const _U=storeUniverse();
+  const _activeStores = _U.ok ? `${num(_U.total)}<div class="note">${_U.month||''} POS stores${_U.tentative?` incl. ~${num(_U.tentative)} tentative`:''} · FSN NA</div>` : (u.active_stores!=null ? u.active_stores : '–');
   // Pipeline Cover (DOI) / Fill Rate (OTIF): scripts/build_dashboard_data.py
   // emits metrics.doi/{} and metrics.otif/{} as explicit, permanently-empty
   // placeholders (no DOI/OTIF computation exists anywhere in the pipeline
   // yet) -- shown as "Not computed" rather than a bare "-" so this reads as
   // "not built yet", not as "filtered to zero" like the KPIs beside it.
-  const _doiVal=(metrics&&metrics.avg_fill_rate)?Number(metrics.avg_fill_rate).toFixed(1):'Not computed';
+  const _doiVal=(metrics&&metrics.doi&&metrics.doi.avg_days)?Number(metrics.doi.avg_days).toFixed(1):'Not computed';
   const _otifVal=(metrics&&metrics.otif_pct)?Number(metrics.otif_pct).toFixed(1)+'%':'Not computed';
-  s.innerHTML=`${dimUnsupportedNote(['Month','Channel','Zone','State','Chain','Brand','Category','SubCategory','Range','PackSize','Article'],'the offtake velocity, gap and coverage aggregates')}<div class="kpi-row"><div class="kpi-card"><div class="kpi-label">Total Offtake (${(()=>{const ms=(o&&o['months_'+fyR])||[];return ms.length?fyR.toUpperCase()+' '+ms[0]+' to '+ms[ms.length-1]:fyR.toUpperCase();})()})</div><div class="kpi-value">${crc(total)}</div></div><div class="kpi-card"><div class="kpi-label">Active MT Stores</div><div class="kpi-value">${_activeStores}</div></div><div class="kpi-card"><div class="kpi-label">Pipeline Cover (DOI)</div><div class="kpi-value">${_doiVal}</div></div><div class="kpi-card"><div class="kpi-label">Fill Rate (OTIF)</div><div class="kpi-value">${_otifVal}</div></div></div>`;
+  s.innerHTML=`${dimUnsupportedNote(['Month','Channel','Zone','State','Chain','Brand','Category','SubCategory','Range','PackSize','Article'],'the offtake velocity, gap and coverage aggregates')}${storeUniverseStrip(_U)}<div class="kpi-row"><div class="kpi-card"><div class="kpi-label">Total Offtake (${(()=>{const ms=(o&&o['months_'+fyR])||[];return ms.length?fyR.toUpperCase()+' '+ms[0]+' to '+ms[ms.length-1]:fyR.toUpperCase();})()})</div><div class="kpi-value">${crc(total)}</div></div><div class="kpi-card"><div class="kpi-label">Active MT Stores</div><div class="kpi-value">${_activeStores}</div></div>${_U.ok&&_U.master?`<div class="kpi-card"><div class="kpi-label">Store Availability</div><div class="kpi-value">${Math.round(_U.total/_U.master*100)}%</div><div class="note">${num(_U.total)} counted of ${num(_U.master)} in the store master</div></div>`:''}<div class="kpi-card"><div class="kpi-label">Pipeline Cover (DOI)</div><div class="kpi-value">${_doiVal}</div></div><div class="kpi-card"><div class="kpi-label">Fill Rate (OTIF)</div><div class="kpi-value">${_otifVal}</div></div></div>`;
 
   // Sub-view tabs
-  const subviews=['velocity','gap','coverage'];
-  const subviewLabels={velocity:'Offtake Velocity',gap:'Demand-Supply Gap',coverage:'Store Coverage'};
+  const subviews=['velocity','gap','coverage','storecuts','tdp'];
+  const subviewLabels={velocity:'Offtake Velocity',gap:'Demand-Supply Gap',coverage:'Store Coverage',storecuts:'State, Pack & Store Type',tdp:'TDP & Distribution'};
   const tabs=`<div class="subview-tabs">${subviews.map(sv=>`<button class="subview-tab ${inventoryHealthState.subview===sv?'active':''}" onclick="switchInventorySubview('${sv}')">${subviewLabels[sv]}</button>`).join('')}</div>`;
   s.innerHTML+=tabs;
 
@@ -1713,18 +2091,19 @@ function buildInventoryHealth(){
       // const legacyChainOfftakeNSV=(ch_data,fyKey)=>(ch_data.total&&ch_data.total[fyKey])||ch_data[`total_${fyKey}`]||ch_data[fyKey]||ch_data.value||0;
       const chainData=_entries.filter(([n,e])=>n&&e).map(([name,ch_data])=>{
         const _ps=_posFy&&_posFy.by_chain?_posFy.by_chain[name]:null;
+        const _uc=_U.byChain[name]||null;
         const stores=_ps&&_ps.latest!=null?_ps.latest:null;
         const storesPartial=stores!=null&&_ps.no_site_pct>0?_ps.no_site_pct:null;
         const nsv=canonicalChainOfftakeNSV(ch_data,fyR);
         const prior=canonicalChainOfftakeNSV(ch_data,prior_fy);
         const growth=(_likeForLike && nsv!=null && prior!=null && prior>0)?((nsv/prior-1)*100):null;
-        return {name,stores,storesPartial,nsv,growth};
+        return {name,stores,storesPartial,nsv,growth,uc:_uc};
       }).filter(c=>c.nsv!=null); // a chain with no real offtake figure for this FY cannot be ranked "by offtake" -- excluded, not shown as a fabricated 0
       chainData.sort((a,b)=>b.nsv-a.nsv);
 
       const _growthNote=_likeForLike?'':' · Growth % needs equal month coverage in both years to be a genuine YoY -- not shown for a partial year';
-      const _storeNote=_posFy?` · Stores = POS stores (distinct Site Code) selling in ${_posFy.latest_month}, not SAP billing codes; * = part of the chain's offtake has no Site Code; – = no store code in source (e.g. Reliance offtake is DC-level)`:' · Stores need store-level offtake (Site Code), not available for this FY';
-      content.innerHTML+=card('Top Chains by Offtake',`${chainData.length} chains${_growthNote}${_storeNote}`,`<table class="tbl"><thead><tr><th>Chain</th><th>Stores${_posFy?' ('+_posFy.latest_month+')':''}</th><th>Offtake (Cr)</th><th>Growth %</th></tr></thead><tbody>${chainData.slice(0,10).map(c=>`<tr><td>${c.name}</td><td>${c.stores!=null?c.stores.toLocaleString('en-IN')+(c.storesPartial!=null?`<span title="${c.storesPartial}% of this chain's offtake has no Site Code">*</span>`:''):'–'}</td><td>${crc(c.nsv)}</td><td>${c.growth!=null?c.growth.toFixed(1)+'%':'–'}</td></tr>`).join('')}</tbody></table>`);
+      const _storeNote=_posFy?` · Stores = POS stores (distinct Site Code) selling in ${_posFy.latest_month}, not SAP billing codes; * = part of the chain's offtake has no Site Code; – = no store code in source; ~ (tentative) = working estimate counted in the universe (Reliance Retail, More Retail: offtake has no usable store codes); NA = not applicable (Nykaa / FSN is online). The Active MT Stores tile uses the same counts`:' · Stores need store-level offtake (Site Code), not available for this FY';
+      content.innerHTML+=card('Top Chains by Offtake',`${chainData.length} chains${_growthNote}${_storeNote}`,`<table class="tbl"><thead><tr><th>Chain</th><th>In store master</th><th>Stores${_posFy?' ('+_posFy.latest_month+')':''}</th><th>Offtake (Cr)</th><th>Growth %</th></tr></thead><tbody>${chainData.slice(0,10).map(c=>`<tr><td>${c.name}</td><td>${_U.masterFor(c.name)!=null?num(_U.masterFor(c.name)):'–'}</td><td>${c.uc&&(c.uc.status==='TENTATIVE'||c.uc.status==='NA')?storeCountCell(c.uc):(c.stores!=null?c.stores.toLocaleString('en-IN')+(c.storesPartial!=null?`<span title="${c.storesPartial}% of this chain's offtake has no Site Code">*</span>`:''):'–')}</td><td>${crc(c.nsv)}</td><td>${c.growth!=null?c.growth.toFixed(1)+'%':'–'}</td></tr>`).join('')}</tbody></table>`);
 
       const canvas=chartInCard(content,'Top 8 chains by offtake','₹ Crore, selected FY.');
 
@@ -1745,7 +2124,15 @@ function buildInventoryHealth(){
         gapData.push({chain:row.chain||'Unknown',doi:row.doi||0,status:row.doi<7?'CRITICAL':row.doi<14?'WATCH':'OK'});
       });
 
-      content.innerHTML+=card('Distribution of Inventory Watchlist',`${gapData.length} chains`,`<table class="tbl"><thead><tr><th>Chain</th><th>Days of Inventory</th><th>Status</th></tr></thead><tbody>${gapData.slice(0,10).map(r=>`<tr><td>${r.chain}</td><td>${r.doi.toFixed(1)}</td><td><span style="color:${r.status==='CRITICAL'?'#C0392B':r.status==='WATCH'?'#F39C12':'#2D9B7F'}">${r.status}</span></td></tr>`).join('')}</tbody></table>`);
+      // No stock-on-hand feed exists (data_source_registry forecast_stock_inventory), so metrics.doi_watchlist is never emitted.
+      // An empty CRITICAL/WATCH table read like a clean stock position; show the gap honestly until real rows exist.
+      if(gapData.length){
+        content.innerHTML+=card('Inventory Watchlist',`${gapData.length} chains`,`<table class="tbl"><thead><tr><th>Chain</th><th>Days of Inventory</th><th>Status</th></tr></thead><tbody>${gapData.slice(0,10).map(r=>`<tr><td>${r.chain}</td><td>${r.doi.toFixed(1)}</td><td><span style="color:${r.status==='CRITICAL'?'#C0392B':r.status==='WATCH'?'#F39C12':'#2D9B7F'}">${r.status}</span></td></tr>`).join('')}</tbody></table>`);
+      }else{
+        content.innerHTML+=card('Inventory Watchlist (days of inventory)','source not available',
+          `<p class="lead">Not computed: no stock-on-hand feed in this build.</p>
+           <p class="note">Days of inventory needs opening and closing stock by chain or distributor. Until that extract is added, no CRITICAL / WATCH status is shown.</p>`);
+      }
 
       // A weekly Primary-Inflow-vs-Offtake chart previously rendered here with
       // hardcoded numbers (Wk1-5: [45,48,50,52,51] vs [40,42,45,48,50]) that
@@ -1764,6 +2151,10 @@ function buildInventoryHealth(){
          card stays empty by design — it previously displayed hardcoded
          placeholder weekly figures that were not sourced from any file.</p>`);
       content.innerHTML+=inventoryClassificationSection();
+    }else if(sv==='storecuts'){
+      renderStoreCuts(content);
+    }else if(sv==='tdp'){
+      renderTdp(content);
     }else if(sv==='coverage'){
       // Store Coverage: real store counts by zone from the MT universe
       // (D.universe.by_zone: [{name,stores}], sums to the 426-store baseline).
@@ -2310,8 +2701,29 @@ function buildPnl(){
   // CM2 is a margin only where expense rows were actually loaded; with none it
   // would just repeat NSV as "100%", so show – (not available) instead.
   const cm2ChainHasExp=c=>!!(cm2D&&cm2D.has_expense_data&&c.expense);
+  // distributor claims already sit inside each chain's Expense; this column only shows how much of it they are
+  const cm2Cl=(cm2D&&cm2D.claims)||null;
+  const cm2ClaimBy={};
+  ((cm2Cl&&cm2Cl.rows)||[]).filter(r=>!cm2ScopedOk||r.fy===globalFy).forEach(r=>{cm2ClaimBy[r.chain]=(cm2ClaimBy[r.chain]||0)+r.amount;});
   const cm2Rows=cm2Chains.map(c=>{const ok=cm2ChainHasExp(c), cmp=ok&&!cm2NotComparable;return `<tr><td>${drillLink('Chain',c.name)}</td><td>${crc(c.nsv)}</td>
-     <td>${ok?crc(c.expense):'–'}</td><td>${cmp?crc(c.cm2_value):'–'}</td><td>${cmp&&c.cm2_pct!=null?c.cm2_pct+'%':'–'}</td></tr>`;}).join('');
+     <td>${ok?crc(c.expense):'–'}</td>${cm2Cl?`<td>${cm2ClaimBy[c.name]?crc(cm2ClaimBy[c.name]):'–'}</td>`:''}<td>${cmp?crc(c.cm2_value):'–'}</td><td>${cmp&&c.cm2_pct!=null?c.cm2_pct+'%':'–'}</td></tr>`;}).join('');
+  const cm2L=v=>v==null||isNaN(v)?'–':'&#8377;'+Number(v).toFixed(2)+' L';
+  const cm2ClaimsCard=cm2Cl?card('Distributor claims applied chain-wise — what is not resolved',
+    'Each chain\'s claim sits in that chain\'s Expense above (direct DN + distributor claim, one calculation). Provisional until Finance gives the approval reference.',
+    `<p class="note" style="margin:0 0 8px"><b>${cm2Cl.status||'–'}</b> · applied ${cm2L(cm2Cl.loaded)} + not applied ${cm2L(cm2Cl.unresolved_total)} = source ${cm2L(cm2Cl.source_total)} · ${cm2Cl.approval||'–'}</p>
+     <div class="tablewrap"><table><thead><tr><th>Open item</th><th>Amount / count</th><th>Why</th></tr></thead><tbody>
+     ${(cm2Cl.unallocated_timing||[]).map(u=>`<tr><td>${u.chain||'–'}: no month (kept in the FY total, not in any month)</td><td>${cm2L(u.amount)}</td><td>${u.reason||'–'}</td></tr>`).join('')}
+     ${(cm2Cl.unresolved||[]).map(u=>`<tr><td>${u.chain||'–'}: claim not applied</td><td>${cm2L(u.amount)}</td><td>${u.reason||'–'}</td></tr>`).join('')}
+     ${(()=>{const no=cm2Chains.filter(c=>!cm2ChainHasExp(c)&&c.nsv>0), tot=cm2Chains.reduce((a,c)=>a+(c.nsv||0),0), n=no.reduce((a,c)=>a+c.nsv,0);
+       return no.length?`<tr><td>Chains with sales but no cost loaded (no CM2 shown)</td><td>${no.length} chains · ${tot?(n/tot*100).toFixed(1):'–'}% of NSV</td><td>${no.slice(0,8).map(c=>`${c.name} ${crc(c.nsv)}`).join('; ')}${no.length>8?'; …':''}</td></tr>`:'';})()}
+     ${cm2Cl.brand_category_note?`<tr><td>Brand and category CM2</td><td>claims not included</td><td>${cm2Cl.brand_category_note}</td></tr>`:''}
+     ${(cm2Cl.aliases_pending||[]).length?`<tr><td>Driver aliases awaiting Finance decision</td><td>${cm2Cl.aliases_pending.length} of ${cm2Cl.aliases_total||'–'}</td><td>${cm2Cl.aliases_pending.join(', ')}</td></tr>`:''}
+     ${Object.entries(cm2Cl.chain_names_resolved_by_alias||{}).map(([a,b])=>`<tr><td>${a} &rarr; ${b}</td><td>resolved</td><td>existing governed alias, no new mapping</td></tr>`).join('')}
+     ${(cm2Cl.net_negative_nsv_chains_not_in_table||[]).length?`<tr><td>Chains with returns above sales (not in the chain table)</td><td>${cm2L((cm2Cl.net_negative_nsv_chains_not_in_table||[]).reduce((a,x)=>a+(x.nsv||0),0))}</td><td>${(cm2Cl.net_negative_nsv_chains_not_in_table||[]).map(x=>`${x.chain} ${fyDispLabel(x.fy)} ${cm2L(x.nsv)}`).join('; ')}</td></tr>`:''}
+     ${(cm2Cl.chains_with_both_direct_and_claims||[]).length?`<tr><td>Chains with both direct DN and a claim (added, per Finance A1)</td><td>${cm2Cl.chains_with_both_direct_and_claims.length}</td><td>${cm2Cl.chains_with_both_direct_and_claims.map(x=>`${x.chain}: claim ${cm2L(x.claims)}, DN ${cm2L(x.direct_dn)}`).join('; ')}</td></tr>`:''}
+     </tbody></table></div>
+     <p class="note" style="margin:8px 0 0">Double-count checks: ${Object.entries(cm2Cl.checks||{}).map(([k,v])=>`${v?'&#10003;':'&#10007;'} ${k.replace(/_/g,' ')}`).join(' · ')}</p>`):'';
+
   const cm2HeadRows=(cm2D&&cm2D.by_expense_head||[]).map(h=>`<tr><td>${h.name}</td><td>${crc(h.amount)}</td></tr>`).join('');
   const cm2Monthly=(cm2D&&cm2D.monthly||[]);
   const cm2Latest=cm2Monthly.length?cm2Monthly[cm2Monthly.length-1]:null;
@@ -2378,7 +2790,7 @@ function buildPnl(){
    ${cm2D?`<h3 class="sec" style="font-size:15px;margin:20px 0 4px">P&amp;L / CM2 (Contribution Margin 2)</h3>
    <p class="note" style="margin:0 0 10px">CM2 = NSV − P&amp;L Expenses (NSV is already net of TOT%/tax — see the TOT% section above).
      Expenses are never hardcoded — maintained month-on-month in <code>PowerBI/SeedData/Masters/PL_Expense_Input.csv</code> and
-     matched to this same article-level data (Customer Code first, Chain fallback). Edit that file and re-run
+     matched to this same article-level data (Customer Code first, Chain fallback). Q1 FY27 distributor claims are applied to the same chains from <code>PL_Distributor_Claim_Monthly_Allocated_Q1_FY27.csv</code> (provisional). Edit that file and re-run
      <code>--detail-only</code> to refresh CM2 dashboard-wide (and in Power BI — <code>DAX/13_CM2_Measures.dax</code> reads the same file).
      ${cm2ScopedOk?`The KPI cards below show ${fyDispLabel(globalFy)} only${cm2ChainFy?', and so does the by-chain table':'; the by-chain table stays FY26-FY27 combined'}.`:''}</p>
    ${cm2MixedFy?`<p class="drillhint" style="margin:4px 0 0"><b>Not like-for-like:</b> expenses are loaded for ${cm2ExpFys.join(', ')} only, but this combined view divides them by ${cm2FyCoverage.join('+')} NSV, which understates the expense % and overstates CM2%. Select FY ${cm2ExpFys.join('/')} in the filter for a like-for-like CM2.</p>`:''}
@@ -2406,9 +2818,10 @@ function buildPnl(){
      ${card('Chain-wise CM2',cm2ChartChains.length?'Chains with loaded P&L expense: CM2 and expense per chain. Click a chain to drill.':'',
        cm2ChartChains.length?cv('cm2Chart'):(cm2NotComparable?`<p class="note" style="margin:8px 0">${CM2_NLFL}.</p>`:'<p class="note" style="margin:8px 0">Not available &#8212; no chain has expense rows loaded.</p>'))}
      ${card('Chain-wise CM2 detail','',`<div class="tablewrap"><table>
-       <thead><tr><th>Chain</th><th>NSV</th><th>Expense</th><th>CM2 Value</th><th>CM2%</th></tr></thead>
-       <tbody>${cm2Rows||'<tr><td colspan="5">No chains for this filter.</td></tr>'}</tbody></table></div>`)}
+       <thead><tr><th>Chain</th><th>NSV</th><th>Expense</th>${cm2Cl?'<th>of which distributor claim</th>':''}<th>CM2 Value</th><th>CM2%</th></tr></thead>
+       <tbody>${cm2Rows||`<tr><td colspan="${cm2Cl?6:5}">No chains for this filter.</td></tr>`}</tbody></table></div>`)}
    </div>
+   ${cm2ClaimsCard}
    ${card('Expense Head-wise contribution','Sum of matched P&L expense by Expense Head (across all chains/months loaded).',`<div class="tablewrap"><table>
      <thead><tr><th>Expense Head</th><th>Amount</th></tr></thead>
      <tbody>${cm2HeadRows||'<tr><td colspan="2">No expenses loaded.</td></tr>'}</tbody></table></div>`)}
@@ -2429,7 +2842,7 @@ function buildPnl(){
     mkBar('plBridge',top.map(c=>c.name),[
       {label:'Net NSV',data:top.map(c=>c.nsv),backgroundColor:C.teal,borderRadius:4,stack:'s'},
       {label:'MRP→NSV gap',data:top.map(c=>c.discount),backgroundColor:C.sand,borderRadius:4,stack:'s'}],
-      {cfg:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,grid:{color:'#eee'},ticks:{callback:v=>crc(v)}}}}},
+      {cfg:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,grid:{color:'#eee'},ticks:{callback:crcTick}}}}},
       v=>drillTo('Chain',v));
     mkBarH('plDisc',top.map(c=>c.name),top.map(c=>c.discount_pct),C.red,false,v=>drillTo('Chain',v));
     // override tick formatting for percent chart
@@ -2445,7 +2858,7 @@ function buildPnl(){
     mkBar('cm2Chart',cm2ChartChains.map(c=>c.name),[
       {label:'CM2 Value',data:cm2ChartChains.map(c=>c.cm2_value),backgroundColor:C.teal,borderRadius:4,stack:'s'},
       {label:'Expense',data:cm2ChartChains.map(c=>c.expense),backgroundColor:C.red,borderRadius:4,stack:'s'}],
-      {cfg:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,grid:{color:'#eee'},ticks:{callback:v=>crc(v)}}}}},
+      {cfg:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,grid:{color:'#eee'},ticks:{callback:crcTick}}}}},
       v=>drillTo('Chain',v));
   }
   renderDrillChart('plDrill','Primary NSV',recFilter());
@@ -2998,10 +3411,29 @@ function npiCohortSection(){
       <td>${growthCell}</td></tr>`;
   }).join('');
 
+  // Store check (npd.store_check, built from store x article offtake): a launch whose chain x EAN already sold in
+  // any store of that chain before its launch month is an existing article (distribution increase), not a new product.
+  const sck=(npd.store_check&&npd.store_check.status==='PASS')?npd.store_check:null;
+  const sckLabel=r=>{
+    if(!sck) return '–';
+    const f=(sck.launch_flags||{})[r.pair_id];
+    if(!f) return '–';
+    return f.status==='confirmed_new_at_store_level'?'New at store level':
+           f.status==='existing_distribution_increase'?'Existing — distribution increase':'Not checkable (no earlier store month)';
+  };
   const sampleRows=perf.rows.slice(0,15).map(r=>
     `<tr><td>${drillLink('Chain',r.chain)}</td><td>${r.article}</td>
       <td>${npiLaunchMonthLabel(r.actual_first_sale_month,r.actual_first_sale_fy)}</td>
-      <td>${r.npi_cohort_fy}</td><td><span class="pill">${r.launch_confirmation_status}</span></td></tr>`).join('');
+      <td>${r.npi_cohort_fy}</td><td><span class="pill">${r.launch_confirmation_status}</span></td>
+      <td>${sckLabel(r)}</td></tr>`).join('');
+  const sckAdj=(sck&&idFull.store_adjusted)?idFull.store_adjusted:null;
+  const sckNote=sck?`<p class="note" style="border-left:3px solid #2D9B7F;padding-left:8px;margin:0 0 10px">
+     <b>Store check (${sck.months_covered[0]} to ${sck.months_covered[sck.months_covered.length-1]} store offtake):</b>
+     ${sckAdj?`${sel}: ${num(sckAdj.npi_launches)} of ${num(sckAdj.npi_launches_before_store_check)} launches stay new products; <b>${num(sckAdj.moved_to_distribution_increase)}</b> already sold in other stores of the same chain earlier, so they count as <b>distribution increase</b> (NPI NSV ${crc(sckAdj.npi_nsv)} after, ${crc(sckAdj.npi_nsv_before_store_check)} before).`:''}
+     Launches in the first store month (${sck.first_store_month}), before it (all FY26) or in chains without store offtake cannot be checked and stay new products, labelled.</p>`:'';
+  const distRows=sck?(sck.distribution_increase||[]).filter(d=>!fOn('Chain')||fHas('Chain',d.chain)).slice(0,15).map(d=>
+    `<tr><td>${drillLink('Chain',d.chain)}</td><td>${d.article||'–'}</td><td>${d.month||'–'}</td>
+      <td>${num(d.new_stores)}</td><td>${num(d.prior_stores)}</td><td>${crc(d.new_store_nsv_lakh)}</td></tr>`).join(''):'';
 
   const incomplete=npd.qc?npd.qc.pairs_excluded_history_incomplete:0;
   const caveatFys=fys.filter(fy=>npd.metrics_by_fy[fy].history_coverage!=='CONFIRMED');
@@ -3014,6 +3446,7 @@ function npiCohortSection(){
    ${caveatFys.length?`<p class="note" style="border-left:3px solid #F39C12;padding-left:8px;margin:0 0 10px">
      <b>⚠ Comparison caveat:</b> ${caveatFys.map(fy=>{const r=npd.metrics_by_fy[fy];return `${fy} has ${r.observed_only_launch_count} of ${r.npi_launches} launches still observed-only`;}).join('; ')}
      (under 12 months of lookback behind their own first sale — not proof they're genuinely new, just the first sale visible in available history). Any YoY growth involving ${caveatFys.join('/')} is <b>not comparable</b> — do not present it as confirmed NPI growth to leadership without this caveat. Raw launch/NSV/contribution figures for these FYs are still shown below; only the YoY conclusion is suppressed.</p>`:''}
+   ${sckNote}
    <div class="kpis">
      ${kpi(`${sel} NPI Launches`,perf.launches,`${perf.active_count} active${anyFilterActive?' (filtered)':''}`)}
      ${kpi(`${sel} NPI NSV`,crc(perf.nsv),`${perf.contribution_pct!=null?perf.contribution_pct.toFixed(1)+'% of '+sel+(anyFilterActive?' filtered':'')+' total NSV':''}`)}
@@ -3026,8 +3459,10 @@ function npiCohortSection(){
      ${card('NPI cohort performance by FY','History coverage pill shows how much prior-FY lookback exists to confirm each cohort\'s launch count (identity, never filtered). Launches/NSV/Units/etc. reflect current dashboard filters.',
        `<div class="tablewrap"><table><thead><tr><th>Cohort FY</th><th>Launches</th><th>Active</th><th>NSV</th><th>Units</th><th>Avg/Launch</th><th>Productivity</th><th>Contribution %</th><th>YoY NSV Growth</th></tr></thead><tbody>${fyRows}</tbody></table></div>`)}
      ${card(`${sel} cohort — sample launches`,`First 15 of ${perf.launches} visible Chain × Article launches in the ${sel} cohort (identity fields never change with filters).`,
-       `<div class="tablewrap"><table><thead><tr><th>Chain</th><th>Article</th><th>Actual Launch</th><th>NPI Cohort</th><th>Confidence</th></tr></thead><tbody>${sampleRows||'<tr><td colspan="5">No launches match the current filters.</td></tr>'}</tbody></table></div>`)}
-   </div>`;
+       `<div class="tablewrap"><table><thead><tr><th>Chain</th><th>Article</th><th>Actual Launch</th><th>NPI Cohort</th><th>Confidence</th><th>Store check</th></tr></thead><tbody>${sampleRows||'<tr><td colspan="6">No launches match the current filters.</td></tr>'}</tbody></table></div>`)}
+   </div>
+   ${sck?card('Distribution increase — existing articles in new stores',`Top 15 by NSV of ${num((sck.distribution_increase||[]).length)} chain × article × month lines where the article had sold earlier in the chain and now shows in stores that never sold it. These are not new products. Source: store × article offtake (Brand Counter excluded).`,
+       `<div class="tablewrap"><table><thead><tr><th>Chain</th><th>Article</th><th>Month</th><th>New stores</th><th>Stores before</th><th>New-store NSV</th></tr></thead><tbody>${distRows||'<tr><td colspan="6">No lines match the current filters.</td></tr>'}</tbody></table></div>`):''}`;
 }
 function skuVolatilitySection(){
   const V=computeSkuVolatility();
@@ -3179,6 +3614,7 @@ function primaryOfftakeGapSection(){
      ${chain.primary_only.length} chain(s) have Primary but no Offtake series (not divided into a ratio): ${chain.primary_only.slice(0,8).map(c=>c.name).join(', ')}${chain.primary_only.length>8?'…':''}.
      ${chain.offtake_only.length} chain(s) have Offtake but no Primary series: ${chain.offtake_only.slice(0,8).map(c=>c.name).join(', ')}${chain.offtake_only.length>8?'…':''}.</p>`:''}`;
 }
+// Not rendered (FY25 hidden from screens at owner request 2026-10-11; the FY25 secondary data stays in data.js).
 function fy25SecondarySection(){
   const chains=((D.offtake&&D.offtake.by_chain)||[]).filter(c=>c.secondary_fy25).sort((a,b)=>b.secondary_fy25-a.secondary_fy25);
   const brands=((D.offtake&&D.offtake.by_brand)||[]).filter(c=>c.secondary_fy25).sort((a,b)=>b.secondary_fy25-a.secondary_fy25);
@@ -3204,35 +3640,32 @@ function fy25SecondarySection(){
    </div>`;
 }
 function unifiedSalesTrendSection(){
-  const secM=(D.offtake&&D.offtake.secondary_months_fy25)||[];
+  // FY25 (distributor secondary only) is no longer shown on screen -- it is not a Primary or Offtake series and
+  // read as a gap next to them. The data stays in data.js (offtake.secondary_*_fy25) and the Power BI kit.
   const o26M=(D.offtake&&D.offtake.months_fy26)||[];
   const p27=(D.detail_meta&&D.detail_meta.fyx_primary&&D.detail_meta.fyx_primary.FY27)||{};
   const o27M=(D.offtake&&D.offtake.months_fy27)||[];
-  if(!secM.length&&!o26M.length&&!o27M.length) return '';
+  if(!o26M.length&&!o27M.length) return '';
   // Primary has no real series for FY25 -- nulls there are a genuine gap, not a chart bug.
   // (Only the month count is needed here -- the actual Primary/Offtake/Secondary
   // series are computed once, in renderUnifiedTrendChart(), for the chart itself.)
-  const months=[...secM, ...o26M, ...(p27.months_canon||o27M)];
-  return `<h3 class="sec" style="font-size:15px;margin:24px 0 4px">Unified Sales Trend — Apr'24 to Aug'26 (${months.length} months)</h3>
-   <p class="note" style="margin:0 0 10px">Three different measures shown on one timeline, never blended into one line:
-     <b>Secondary</b> (Apr'24-Mar'25, the only real series for that window), <b>Primary</b> (Apr'25 onward — none exists for FY25),
-     <b>Offtake</b> (Apr'25 onward). FY27's last month (Aug'26) still includes ~5% EB2B/SIS in the Primary figure (see the
+  const months=[...o26M, ...(p27.months_canon||o27M)];
+  return `<h3 class="sec" style="font-size:15px;margin:24px 0 4px">Unified Sales Trend — Apr'25 to Aug'26 (${months.length} months)</h3>
+   <p class="note" style="margin:0 0 10px">Two different measures shown on one timeline, never blended into one line:
+     <b>Primary</b> (Apr'25 onward) and <b>Offtake</b> (Apr'25 onward). FY27's last month (Aug'26) still includes ~5% EB2B/SIS in the Primary figure (see the
      Primary-Offtake Gap note above) -- this trend does not re-strip that out.</p>
-   ${card('Primary / Offtake / FY25 Secondary, month by month','Click-through drill is not available on this combined trend view.',cv('unifiedTrendChart'))}`;
+   ${card('Primary / Offtake, month by month','Click-through drill is not available on this combined trend view.',cv('unifiedTrendChart'))}`;
 }
 function renderUnifiedTrendChart(){
-  const secM=(D.offtake&&D.offtake.secondary_months_fy25)||[], secV=(D.offtake&&D.offtake.secondary_monthly_fy25)||[];
   const p26V=(D.primary&&D.primary.monthly_fy26)||[];
   const o26M=(D.offtake&&D.offtake.months_fy26)||[], o26V=(D.offtake&&D.offtake.monthly_fy26)||[];
   const p27=(D.detail_meta&&D.detail_meta.fyx_primary&&D.detail_meta.fyx_primary.FY27)||{};
   const o27M=(D.offtake&&D.offtake.months_fy27)||[], o27V=(D.offtake&&D.offtake.monthly_fy27)||[];
   if(!document.getElementById('unifiedTrendChart')) return;
-  const months=[...secM, ...o26M, ...(p27.months_canon||o27M)];
-  const primary=[...secM.map(()=>null), ...p26V, ...(p27.monthly_canon||o27M.map(()=>null))];
-  const offtake=[...secV.map(()=>null), ...o26V, ...o27V];
-  const secondary=[...secV, ...o26M.map(()=>null), ...o27M.map(()=>null)];
+  const months=[...o26M, ...(p27.months_canon||o27M)];
+  const primary=[...p26V, ...(p27.monthly_canon||o27M.map(()=>null))];
+  const offtake=[...o26V, ...o27V];
   mkLine('unifiedTrendChart',months,[
-    {label:'Secondary (FY25 only)',data:secondary,dash:[6,4]},
     {label:'Primary',data:primary},
     {label:'Offtake',data:offtake}]);
 }
@@ -3320,7 +3753,7 @@ function buildComparison(){
       source='Primary (chain-level, secondary-allocated for Distributors)';
       const arr=cmpDim==='Chain'?D.primary.by_chain:D.primary.by_brand;
       rows=arr.filter(x=>(x.fy26||0)!==0||(x.fy25||0)!==0).map(x=>({name:x.name,a:x.fy25,b:x.fy26,yoy:x.yoy}));
-      yrPair=[fyDispLabel('FY25'),fyDispLabel('FY26')];
+      yrPair=['Prior FY (not in source)',fyDispLabel('FY26')];
     }
   } else {
     source='article-level primary detail (File 2)';
@@ -3365,7 +3798,6 @@ function buildComparison(){
    ${drillCardHtml('cmpDrill','Primary NSV')}
    ${primaryOfftakeGapSection()}
    ${unifiedSalesTrendSection()}
-   ${fy25SecondarySection()}
    ${momSection()}
    ${scorecardSection()}`;
   wireDrillLinks(s);
@@ -3634,11 +4066,14 @@ function buildAnalytics(){
       <div class="card">
         <h3>Open PO SLA Risk Summary</h3>
         <p class="note">Fulfillment aging and penalty debit exposure</p>
-        <div style="padding:20px;background:var(--card);border-radius:4px;font-size:14px">
-          <div style="margin:8px 0"><span style="font-weight:bold;color:var(--red)">${poRisk.breach_count??0}</span> POs at breach risk</div>
-          <div style="margin:8px 0"><span style="font-weight:bold">₹${poRisk.penalty_exposure??0}L</span> penalty exposure</div>
-          <div style="margin:8px 0">Oldest aging: <span style="font-weight:bold">${poRisk.max_aging??0}</span> days</div>
-        </div>
+        ${poRisk.status==='NOT_AVAILABLE'
+          ?`<p class="note"><b>Not available:</b> ${poRisk.reason} Needs an open-PO extract (PO number, PO date, chain, ordered and pending quantity) and a business-approved breach rule and penalty rate.</p>`
+          :`<div style="padding:20px;background:var(--card);border-radius:4px;font-size:14px">
+          <div style="margin:8px 0"><span style="font-weight:bold">${poRisk.open_pos}</span> open POs</div>
+          <div style="margin:8px 0">${poRisk.breach_count==null?'Breach count: not computed (no approved breach rule)':`<span style="font-weight:bold;color:var(--red)">${poRisk.breach_count}</span> POs aged ${poRisk.breach_days}+ days`}</div>
+          <div style="margin:8px 0">Penalty exposure: not computed (no approved penalty rate)</div>
+          <div style="margin:8px 0">Oldest aging: <span style="font-weight:bold">${poRisk.max_aging??'–'}</span> days</div>
+        </div>`}
       </div>
     </div>
     <div class="card">
@@ -3688,15 +4123,17 @@ function computeForecastAccuracy(){
 }
 
 function computePORiskSummary(){
-  if(!D.po||!D.po.length) return{breach_count:0,penalty_exposure:0,max_aging:0};
+  // No open-PO source in this build (D.po is never produced today). Missing
+  // data is reported as missing, never as an all-clear 0. A breach threshold
+  // and a penalty rate are business rules: both must come from config
+  // (D.config.po_sla) -- nothing is assumed here.
+  if(!D.po||!D.po.length) return{status:'NOT_AVAILABLE',reason:'No open-PO ageing source is loaded in this build.'};
   const today=new Date();
-  const aging_vals=D.po.map(p=>{
-    const po_date=new Date(p.PO_Date);
-    return Math.floor((today-po_date)/(1000*86400));
-  });
-  const breach=aging_vals.filter(a=>a>=7).length;
-  const penalty=(breach||0)*50;
-  return{breach_count:breach,penalty_exposure:penalty,max_aging:Math.max(...aging_vals,0)};
+  const aging_vals=D.po.map(p=>Math.floor((today-new Date(p.PO_Date))/(1000*86400))).filter(a=>Number.isFinite(a));
+  const rule=(CFG().po_sla)||{};
+  const breach=Number.isFinite(rule.breach_days)?aging_vals.filter(a=>a>=rule.breach_days).length:null;
+  return{status:'OK',open_pos:aging_vals.length,breach_count:breach,breach_days:rule.breach_days??null,
+         max_aging:aging_vals.length?Math.max(...aging_vals):null,penalty_exposure:null};
 }
 
 function buildAlerts(){
@@ -3712,13 +4149,21 @@ function buildStores(){
     return;
   }
   const comp=D.compliance, meta=comp.metadata, accounts=comp.accounts||[], doors=comp.doors||[];
-  // Provenance banner: this file has no registered source or generator script
-  // (config/data_source_registry.yml has no compliance/store-audit entry) and
-  // its account/door figures are a confirmed match to sync_compliance_data.py's
-  // mock generator. Surface that instead of presenting it as a real audit.
-  const _synthNote=meta.is_synthetic?`<div class="callout" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:12px 16px;border-radius:6px;margin-bottom:16px;">⚠ Data provenance unverified — this compliance data has no registered source or generator in this repo and matches known demo/mock values. Treat as illustrative, not a certified audit. See docs/VISUAL_REGISTRY.md.</div>`:'';
-  // Audit-confidence note: PES% is read from a sample of the store universe
-  // (189 of 426 today), not a census. Margin of error for a proportion,
+  // A sidecar that marks itself synthetic (mock generator output, no
+  // registered source) is withheld: a banner next to real-looking numbers is
+  // not enough, so no PES/account/door figure is shown at all.
+  if(meta&&meta.is_synthetic){
+    s.innerHTML=`<h2 class="sec">Store Audit Scorecard</h2>
+     <p class="lead">Promo Execution Score (PES) tracking across audit dimensions.</p>
+     ${card('Store audit (PES, price, FSDU, OSA)','Not available',
+       `<p class="note"><b>Not available: no governed store-audit source.</b> The only file in this build
+        (<code>compliance_metrics.json</code>) is synthetic demo data, so no score is shown.
+        To switch this on, supply a real audit extract (door, chain, audit date, price / FSDU / OSA result)
+        and register it in <code>config/data_source_registry.yml</code> (<code>store_audit_compliance</code>).</p>`)}`;
+    return;
+  }
+  // Audit-confidence note: PES% is read from a sample of the store universe,
+  // not a census. Margin of error for a proportion,
   // finite-population-corrected since the sample is a large (~44%) share of
   // the universe, not a negligible one -- FPC = sqrt((N-n)/(N-1)) shrinks the
   // naive SE by roughly the "how much of the universe is left unsampled"
@@ -3759,7 +4204,7 @@ function buildStores(){
      <tbody>${doorFlagRows}</tbody></table>`);
   s.innerHTML=`<h2 class="sec">Store Audit Scorecard</h2>
    <p class="lead">Promo Execution Score (PES) tracking across audit dimensions.</p>
-   ${_synthNote}${macroCard}${accountTable}${doorDetail}`;
+   ${macroCard}${accountTable}${doorDetail}`;
 }
 
 function buildInventory(){
@@ -3769,7 +4214,17 @@ function buildInventory(){
     return;
   }
   const fr=D.inventory_fillrate, meta=fr.metadata, accounts=fr.accounts||[];
-  const _synthNote=meta.is_synthetic?`<div class="callout" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:12px 16px;border-radius:6px;margin-bottom:16px;">⚠ Data provenance unverified — this fill-rate data has no registered source in this repo (config/data_source_registry.yml's forecast_stock_inventory entry is MISSING) and matches known demo/mock values. Treat as illustrative, not certified. See docs/VISUAL_REGISTRY.md.</div>`:'';
+  // Same rule as buildStores(): a synthetic sidecar is withheld, not shown with a banner.
+  if(meta&&meta.is_synthetic){
+    s.innerHTML=`<h2 class="sec">Supply Chain & Inventory</h2>
+     <p class="lead">Fill-rate (CFR/OTIF), lost revenue, and Days of Cover tracking.</p>
+     ${card('Fill rate (CFR / OTIF) and lost revenue','Not available',
+       `<p class="note"><b>Not available: no governed fill-rate or delivery source.</b> The only file in this build
+        (<code>compliance_metrics.json</code>) is synthetic demo data, so no CFR, OTIF or lost-revenue figure is shown.
+        OTIF needs a requested-delivery date, delivered date and delivered quantity per order line;
+        Days of Cover needs a stock-on-hand feed (<code>forecast_stock_inventory</code> in the data source registry).</p>`)}`;
+    return;
+  }
   const kpiRow=`<div class="kpi-row"><span class="kpi-val">${meta.macro_cfr_percent}%</span><span class="kpi-lab">Macro CFR</span></div>
    <div class="kpi-row"><span class="kpi-val">${meta.macro_otif_percent}%</span><span class="kpi-lab">Macro OTIF</span></div>`;
   const metaCard=card('Supply Chain Fill-Rate Metrics',
@@ -3790,7 +4245,7 @@ function buildInventory(){
     docInfo);
   s.innerHTML=`<h2 class="sec">Supply Chain & Inventory</h2>
    <p class="lead">Fill-rate (CFR/OTIF), lost revenue, and Days of Cover tracking.</p>
-   ${_synthNote}${metaCard}${accountTable}${docCard}`;
+   ${metaCard}${accountTable}${docCard}`;
 }
 
 
@@ -3896,8 +4351,8 @@ function dataPeriodLabel(){
 // ONE FY RULE for the filter bar: the Month dropdown only offers months that
 // really exist in the project for the selected FY (any block: detail records,
 // Primary, Offtake, article-wise FY27+). Keyed by FY tag -> Set of 3-letter
-// month keys, so 'Aug' / 'August' / 'Aug-26' all meet. Derived, never hardcoded,
-// so FY28+ months appear the moment their rows arrive.
+// month keys, so 'Aug' / 'August' / 'Aug-26' all meet. Derived from the data,
+// never hardcoded, so FY28+ months appear the moment their rows arrive.
 const _m3=s=>String(s==null?'':s).trim().slice(0,3).toLowerCase();
 let _mbfCache=null;
 function monthsByFY(){
@@ -4111,7 +4566,7 @@ function renderCatDrillChart(canvasId,recs){
     labels=c.map(x=>x[0]); data=c.map(x=>x[1]);
     onClick=v=>{ catChartDrill=v; show(currentTab); };
   }
-  if(labels.length) mkBarH(canvasId,labels,data,C.teal,true,onClick);
+  if(labels.length) mkBarH(canvasId,labels,data,C.teal,true,onClick,data.reduce((a,b)=>a+(b||0),0));
 }
 
 // ---- FY/Month filter-awareness for tabs backed by PRE-AGGREGATED blocks ----
@@ -4158,7 +4613,7 @@ function expBarH(id,key,entries){
     data:{labels,datasets:[{data,backgroundColor:C.teal,borderRadius:4}]},
     options:{indexAxis:'y',onClick:(e,els)=>{if(els.length){F[key]=[normVal(key,labels[els[0].index])];onFilterChange();}},
       plugins:{legend:{display:false},..._labelOpts(true),tooltip:{callbacks:{label:c=>crc(c.parsed.x)}}},
-      scales:{x:{beginAtZero:true,grid:{color:'#eee'},ticks:{maxTicksLimit:5,maxRotation:0,callback:v=>crc(v)}},y:{grid:{display:false},ticks:{autoSkip:false}}}}}));
+      scales:{x:{beginAtZero:true,grid:{color:'#eee'},ticks:{maxTicksLimit:5,maxRotation:0,callback:crcTick}},y:{grid:{display:false},ticks:{autoSkip:false}}}}}));
 }
 function expDonut(id,key,entries){
   const labels=entries.map(e=>e[0]),data=entries.map(e=>e[1]);
@@ -4175,7 +4630,7 @@ function expLine(id,recs){
     data:{labels,datasets:[{data,borderColor:C.teal,backgroundColor:C.teal+'22',fill:true,tension:.32,borderWidth:2.4,pointRadius:2}]},
     options:{onClick:(e,els)=>{if(els.length){F.Month=[String(labels[els[0].index])];onFilterChange();}},
       plugins:{legend:{display:false},..._labelOpts(true),tooltip:{callbacks:{label:c=>crc(c.parsed.y)}}},
-      scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:v=>crc(v)}},x:{grid:{display:false}}}}}));
+      scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:crcTick}},x:{grid:{display:false}}}}}));
 }
 // ---- Configurable Explorer chart gallery: each card has a live METRIC
 // (NSV/MRP/Qty) + CHART-TYPE (Bar/Column/Line/Area/Donut/Pie) dropdown, keeps
@@ -4258,6 +4713,7 @@ function renderGal(id){
   const labels=e.map(x=>isMultiFyMonth?x[0].split(_GAL_MONTH_SEP).reverse().join(' '):x[0]);
   const data=e.map(x=>x[1]);
   const fmt=st.metric==='Qty'?(v=>qtyFmt(v)):(v=>crc(v));
+  const fmtTick=st.metric==='Qty'?(v=>qtyFmt(v)):crcTick;
   const isFilterDim=FILT.some(([k])=>k===dim);
   const onClick=isFilterDim?(ev,els)=>{if(els.length){F[dim]=[normVal(dim,monthOf(e[els[0].index][0]))];onFilterChange();}}:undefined;
   const t=st.type;
@@ -4269,14 +4725,14 @@ function renderGal(id){
   } else if(t==='line'||t==='area'){
     cfg={type:'line',data:{labels,datasets:[{data,borderColor:C.teal,backgroundColor:C.teal+'22',fill:t==='area',tension:.32,borderWidth:2.4,pointRadius:2}]},
       options:{onClick,plugins:{legend:{display:false},..._labelOpts(true),tooltip:{callbacks:{label:c=>fmt(c.parsed.y)}}},
-        scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:v=>fmt(v)}},x:{grid:{display:false}}}}};
+        scales:{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:fmtTick}},x:{grid:{display:false}}}}};
   } else {
     const horiz=(t==='barh');
     cfg={type:'bar',data:{labels,datasets:[{data,backgroundColor:C.teal,borderRadius:4}]},
       options:{indexAxis:horiz?'y':'x',onClick,plugins:{legend:{display:false},..._labelOpts(true),
         tooltip:{callbacks:{label:c=>fmt(horiz?c.parsed.x:c.parsed.y)}}},
-        scales:horiz?{x:{beginAtZero:true,grid:{color:'#eee'},ticks:{maxTicksLimit:5,maxRotation:0,callback:v=>fmt(v)}},y:{grid:{display:false},ticks:{autoSkip:false,font:{size:10}}}}
-                    :{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:v=>fmt(v)}},x:{grid:{display:false}}}}};
+        scales:horiz?{x:{beginAtZero:true,grid:{color:'#eee'},ticks:{maxTicksLimit:5,maxRotation:0,callback:fmtTick}},y:{grid:{display:false},ticks:{autoSkip:false,font:{size:10}}}}
+                    :{y:{beginAtZero:true,grid:{color:'#eee'},ticks:{callback:fmtTick}},x:{grid:{display:false}}}}};
   }
   expCharts.push(new Chart(document.getElementById(id),cfg));
 }
@@ -4529,7 +4985,9 @@ function show(id){
   const _mcX=Object.values((D.detail_meta&&D.detail_meta.fyx_primary)||{}).map(v=>v&&v.months_canon||[]).filter(m=>m.length).pop();
   const _thru=_mcX?` | Primary data through: ${_mcX[_mcX.length-1]}`:'';
   const _genAt=(D.meta&&D.meta.generated_at?` | Last full build: ${D.meta.generated_at}`:'')+_thru;
-  const _fyR=D.meta&&D.meta.fy_range?` | ${D.meta.fy_range}`:'';
+  // FY25 is not shown on screen (owner request 2026-10-11): list only the FYs the filter offers.
+  const _fyList=((D.dims&&D.dims.FY)||[]).filter(f=>f!=='FY25');
+  const _fyR=_fyList.length?` | ${_fyList.join('–')}`:(D.meta&&D.meta.fy_range?` | ${String(D.meta.fy_range).replace(/FY25[–-]?/,'')}`:'');
   document.getElementById('foot').innerHTML=`${D.meta.unit_note}<br>Source: ${D.meta.source}${_fyR}${_genAt}`;
   const nav=document.getElementById('nav');
   TABS.forEach(([id,lab])=>{const b=el('button',null,lab);b.dataset.t=id;b.onclick=()=>show(id);nav.appendChild(b);});

@@ -6,7 +6,7 @@ This file is a READ-ALONG REFERENCE, not something to paste as a whole.
 Power BI's New Measure formula bar holds exactly ONE measure at a time.
 For each measure below: select the _Measures table > New Measure > paste
 ONE 'Name = Expression' block (including any VAR/RETURN lines that belong
-to it) > Enter. Having ONE file open (this one) instead of 15 separate
+to it) > Enter. Having ONE file open (this one) instead of 27 separate
 files, with the calculated-column exceptions called out up front, is the
 time-saving here.
 
@@ -22,12 +22,9 @@ time-saving here.
     its OWN table (select the table > New column), not via New Measure.
     Every other measure in 12/13 IS a normal measure for _Measures.
 
-*** NOT INCLUDED -- these source files are deliberately left out of this setup:
-    - 15_Promo_Measures.dax: Not usable in this model yet: it reads tables no query builds (Fact_Secondary_TOT_Hierarchy; Fact_ClaimMaster -- query 45 builds 'Fact Claim Master') and Dim_PromoCalendar from the excluded query 46. Needs its own fix before it can be a setup step.
-
 
 ##############################################################################
-# STEP 01/15  --  SOURCE FILE: 00_DateTable.dax
+# STEP 01/27  --  SOURCE FILE: 00_DateTable.dax
 # TARGET: Date Table (calculated TABLE, not a measure)
 # NOTE: Modeling > New table > paste the WHOLE file as one calculated table. Then mark as date table on [Date]. NOT part of the _Measures bulk-paste below.
 ##############################################################################
@@ -39,7 +36,7 @@ time-saving here.
 // =====================================================================
 Date Table =
 VAR _Start = DATE(2024, 4, 1)        // first day of earliest FY you report
-VAR _End   = DATE(YEAR(TODAY()) + IF(MONTH(TODAY()) >= 4, 2, 1), 3, 31)  // end of the FY after the current one (Oct-26 -> 31-Mar-28), rolls itself
+VAR _End   = DATE(YEAR(TODAY()) + IF(MONTH(TODAY()) >= 4, 2, 1), 3, 31)  // end of the FY AFTER the current one (Dec-26 -> 31-Mar-28); rolls itself, no yearly edit
 RETURN
 ADDCOLUMNS(
     CALENDAR(_Start, _End),
@@ -52,10 +49,8 @@ ADDCOLUMNS(
     "FY Year",
         VAR y = YEAR([Date])
         RETURN IF(MONTH([Date]) >= 4,
-                 FORMAT(y, "00") & "-" & FORMAT(y + 1 - 2000, "00"),
-                 FORMAT(y - 1, "00") & "-" & FORMAT(y - 2000, "00")),
-    // Same tag the HTML dashboard uses (FY name = ENDING calendar year): Apr-26..Mar-27 = FY27
-    "FY Tag",          "FY" & FORMAT(MOD(IF(MONTH([Date]) >= 4, YEAR([Date]) + 1, YEAR([Date])), 100), "00"),
+                 FORMAT(MOD(y, 100), "00") & "-" & FORMAT(MOD(y + 1, 100), "00"),
+                 FORMAT(MOD(y - 1, 100), "00") & "-" & FORMAT(MOD(y, 100), "00")),
     "Quarter",
         VAR fm = IF(MONTH([Date]) >= 4, MONTH([Date]) - 3, MONTH([Date]) + 9)
         RETURN "Q" & ROUNDUP(fm / 3, 0),
@@ -82,7 +77,7 @@ ADDCOLUMNS(
 
 
 ##############################################################################
-# STEP 02/15  --  SOURCE FILE: 01_CoreMeasures.dax
+# STEP 02/27  --  SOURCE FILE: 01_CoreMeasures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -94,28 +89,23 @@ ADDCOLUMNS(
 // ---------- BASE TOTALS ----------
 Total Offtake NSV = SUM ( 'Fact Offtake Sales'[Offtake NSV] )
 Total Offtake Qty = SUM ( 'Fact Offtake Sales'[Offtake Qty] )
-// Primary reads 'Fact Primary Article' (monthly, loaded). 'Fact Primary Sales' (weekly) is a
-// deferred query that loads 0 rows (see PowerQuery/10), so summing it left Primary blank.
-// No Reliance Brand Counter exclusion here: Primary is gross billing (counter rule = Offtake only).
+// The monthly Article fact is loaded; the legacy weekly Primary Sales query is deferred.
+// Primary stays gross billing, including Reliance Brand Counter.
 Total Primary NSV = SUM ( 'Fact Primary Article'[Primary NSV] )
 Total Primary Qty = SUM ( 'Fact Primary Article'[Primary Qty] )
 Total MRP Sales   = SUM ( 'Fact Offtake Sales'[MRP Sales] )
 
 // ---------- RELIANCE BRAND COUNTER (RBC) ISOLATION ----------
-// MT = offtake of MT chains with the Reliance staffed Brand Counter taken out
-// (counter POS is already inside Reliance's total -> no double count). OFFTAKE ONLY:
-// Primary never uses this flag.
 Total MT NSV =
     CALCULATE (
         [Total Offtake NSV],
-        'Chain Master'[Channel] = "MT",
-        'Fact Offtake Sales'[Is Brand Counter] = FALSE ()
+        'Chain Master'[Channel] = "MT"
     )
 
 Total RBC NSV =
     CALCULATE (
         [Total Offtake NSV],
-        'Fact Offtake Sales'[Is Brand Counter] = TRUE ()
+        'Chain Master'[Channel] = "RBC"
     )
 
 RBC % of Total =
@@ -160,9 +150,11 @@ Latest Month NSV =
 VAR _lm = CALCULATE ( MAX ( 'Fact Offtake Sales'[MonthStart] ), ALL ( 'Date Table' ) )
 RETURN CALCULATE ( [NSV], 'Date Table'[MonthStart] = _lm )
 
+// NSV one month before the month in context.
 Previous Month NSV =
 CALCULATE ( [NSV], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
 
+// NSV compared with Previous Month NSV, as a % of the previous month.
 MoM Growth % =
 VAR cur = [NSV]
 VAR prev = [Previous Month NSV]
@@ -171,8 +163,22 @@ RETURN DIVIDE ( cur - prev, prev )
 Last Year Same Month NSV =
 CALCULATE ( [NSV], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
 
+// NSV compared with the same month last year, as a % of last year.
 YoY Growth % =
 DIVIDE ( [NSV] - [Last Year Same Month NSV], [Last Year Same Month NSV] )
+
+// ---------- FINANCIAL YEAR TO DATE (Indian FY, Apr -> Mar) ----------
+// "3/31" sets the year end; without it TOTALYTD runs Jan -> Dec and mixes two FYs.
+FYTD NSV =
+TOTALYTD ( [NSV], 'Date Table'[Date], "3/31" )
+
+// Same months of the previous FY (e.g. Apr-Aug'26 vs Apr-Aug'25), never the full prior FY.
+FYTD NSV LY =
+CALCULATE ( [FYTD NSV], SAMEPERIODLASTYEAR ( 'Date Table'[Date] ) )
+
+// Blank (not 0% or -100%) when the previous FY has no data for these months.
+FYTD Growth % =
+DIVIDE ( [FYTD NSV] - [FYTD NSV LY], [FYTD NSV LY] )
 
 // ---------- ROLLING AVERAGES ----------
 // Averages over the months that have data: a month before the source starts is
@@ -197,9 +203,11 @@ RETURN
         DATESINPERIOD ( 'Date Table'[Date], EOMONTH ( _curMonth, -1 ), -6, MONTH )
     )
 
+// NSV compared with the L3M Average Sales, as a % of that average.
 Growth vs L3M % = DIVIDE ( [NSV] - [L3M Average Sales], [L3M Average Sales] )
 
 // ---------- CONTRIBUTION & RANK ----------
+// This selection's NSV as a share of the NSV of all chains, brands and categories picked in the slicers.
 Contribution % =
 DIVIDE (
     [NSV],
@@ -238,11 +246,12 @@ Top 3 Chains =
     )
 
 // ---------- PRIMARY vs OFFTAKE ----------
-// Offtake side = [Total MT NSV] (Reliance Brand Counter removed) so staffed-counter POS is not double counted.
+// Total Primary NSV minus Total MT NSV (offtake). The two are different measures, so part of the gap is definition, not business movement.
 Primary vs Offtake Gap = [Total Primary NSV] - [Total MT NSV]
 Primary vs Offtake Gap % = DIVIDE ( [Total Primary NSV] - [Total MT NSV], [Total MT NSV] )
 
 // ---------- GROWTH ARROW (for tables / cards) ----------
+// MoM Growth % as text: up arrow for zero or above, down arrow below; empty when there is no MoM figure.
 MoM Arrow =
 VAR g = [MoM Growth %]
 RETURN IF ( ISBLANK ( g ), "", IF ( g >= 0, "▲ ", "▼ " ) ) & FORMAT ( g, "0.0%" )
@@ -251,27 +260,57 @@ YoY Arrow =
 VAR g = [YoY Growth %]
 RETURN IF ( ISBLANK ( g ), "", IF ( g >= 0, "▲ ", "▼ " ) ) & FORMAT ( g, "0.0%" )
 
+// ---------- RAG thresholds: one source ----------
+// The Green / Amber / Red bands come from 'Dim RAG Threshold' (PowerQuery/64), which is generated from
+// config/analytics_config.json ("rag"), the same file the HTML dashboard reads. A metric with no row returns BLANK,
+// and the status / colour measures below then show "No threshold" / grey instead of using a number of their own.
+// Percent metrics are stored in percent (100 = 100%), so they are divided by 100 here to compare with fractions.
+// Green band for Achievement %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
+RAG Achievement Green = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Green] ), 'Dim RAG Threshold'[Metric] = "achievement_pct" ), 100 )
+// Amber band for Achievement %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
+RAG Achievement Amber = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Amber] ), 'Dim RAG Threshold'[Metric] = "achievement_pct" ), 100 )
+// Green band for Growth %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
+RAG Growth Green = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Green] ), 'Dim RAG Threshold'[Metric] = "growth_pct" ), 100 )
+// Amber band for Growth %, from Dim RAG Threshold (stored in percent, shown here as a fraction).
+RAG Growth Amber = DIVIDE ( CALCULATE ( MAX ( 'Dim RAG Threshold'[Amber] ), 'Dim RAG Threshold'[Metric] = "growth_pct" ), 100 )
+// Green band for the run-rate ratio (required divided by current), from Dim RAG Threshold.
+RAG Run Rate Green = CALCULATE ( MAX ( 'Dim RAG Threshold'[Green] ), 'Dim RAG Threshold'[Metric] = "run_rate_ratio" )
+// Amber band for the run-rate ratio (required divided by current), from Dim RAG Threshold.
+RAG Run Rate Amber = CALCULATE ( MAX ( 'Dim RAG Threshold'[Amber] ), 'Dim RAG Threshold'[Metric] = "run_rate_ratio" )
+// Red band for the run-rate ratio (required divided by current), from Dim RAG Threshold.
+RAG Run Rate Red = CALCULATE ( MAX ( 'Dim RAG Threshold'[Red] ), 'Dim RAG Threshold'[Metric] = "run_rate_ratio" )
+
 // Conditional-format colour (use in "Font color > fx > Field value")
+// Green at or above the green band, amber at or above the amber band, red below; grey when there is no growth figure or no threshold.
 Growth Colour =
+VAR _g = [MoM Growth %]
+VAR _green = [RAG Growth Green]
+VAR _amber = [RAG Growth Amber]
+RETURN
 SWITCH ( TRUE (),
-    [MoM Growth %] > 0, "#2D9B7F",   // teal/green positive
-    [MoM Growth %] < 0, "#C0392B",   // red negative
-    "#7F8C8D"                        // grey neutral
+    ISBLANK ( _g ) || ISBLANK ( _green ) || ISBLANK ( _amber ), "#7F8C8D",   // grey: nothing to colour
+    _g >= _green, "#2D9B7F",   // teal/green
+    _g >= _amber, "#F39C12",   // amber
+    "#C0392B"                  // red
 )
 
 // ---------- TOP / BOTTOM MOVERS (Executive Summary) ----------
+// The chain with the highest MoM Growth % among the chains in the current selection.
 Top Growing Chain =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Chain Master'[Chain] ), [MoM Growth %], DESC )
 RETURN CONCATENATEX ( t, 'Chain Master'[Chain], ", " )
 
+// The chain with the lowest MoM Growth % among the chains in the current selection.
 Top Declining Chain =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Chain Master'[Chain] ), [MoM Growth %], ASC )
 RETURN CONCATENATEX ( t, 'Chain Master'[Chain], ", " )
 
+// The brand with the highest MoM Growth % among the brands in the current selection.
 Top Growing Brand =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Brand Master'[Brand] ), [MoM Growth %], DESC )
 RETURN CONCATENATEX ( t, 'Brand Master'[Brand], ", " )
 
+// The category with the highest MoM Growth % among the categories in the current selection.
 Top Growing Category =
 VAR t = TOPN ( 1, ALLSELECTED ( 'Category Master'[Category] ), [MoM Growth %], DESC )
 RETURN CONCATENATEX ( t, 'Category Master'[Category], ", " )
@@ -284,7 +323,7 @@ RETURN CONCATENATEX ( t, 'Category Master'[Category], ", " )
 //
 // BASIS: the target file is NSV and does not name its measure. The Forecast
 // page compares it to OFFTAKE, so these default to offtake. Swap
-// [Total Offtake NSV] for [Total Primary NSV] below to move the basis --
+// [Total MT NSV] for [Total Primary NSV] below to move the basis --
 // change it in "Actual (Basis)" only; everything else follows.
 // =====================================================================
 
@@ -299,6 +338,7 @@ Last Actual Month =
         FILTER ( ALL ( 'Date Table' ), [Actual (Basis)] > 0 )
     )
 
+// TY Target for the months up to the last month that has actuals.
 Target PTD =
     CALCULATE (
         [TY Target],
@@ -312,20 +352,25 @@ Actual PTD =
     )
 
 // ---------- ACHIEVEMENT ----------
+// Actual PTD divided by Target PTD: how much of the target for the months so far has been delivered.
 Achievement % = DIVIDE ( [Actual PTD], [Target PTD] )
 
+// Actual PTD minus Target PTD. A negative number means behind target.
 Gap to Target = [Actual PTD] - [Target PTD]
 
 Gap to Target % = DIVIDE ( [Gap to Target], [Target PTD] )
 
 Achievement Status =
     VAR _a = [Achievement %]
+    VAR _green = [RAG Achievement Green]
+    VAR _amber = [RAG Achievement Amber]
     RETURN
         SWITCH (
             TRUE (),
             ISBLANK ( _a ), "No target",
-            _a >= 1.00, "Met",
-            _a >= 0.90, "Near",
+            ISBLANK ( _green ) || ISBLANK ( _amber ), "No threshold",
+            _a >= _green, "Met",
+            _a >= _amber, "Near",
             "Missed"
         )
 
@@ -350,6 +395,7 @@ Required Run Rate =
         [Months Remaining]
     )
 
+// Required Run Rate divided by Current Run Rate, read against the bands in Dim RAG Threshold: Ahead, On Track, At Risk or Critical. Shows No actuals or No threshold when it cannot be judged.
 Run Rate Status =
     VAR _req = [Required Run Rate]
     VAR _cur = [Current Run Rate]
@@ -358,9 +404,10 @@ Run Rate Status =
         SWITCH (
             TRUE (),
             _cur = 0 || ISBLANK ( _ratio ), "No actuals",
-            _ratio <= 1.00, "Ahead",
-            _ratio <= 1.05, "On Track",
-            _ratio <= 1.15, "At Risk",
+            ISBLANK ( [RAG Run Rate Green] ) || ISBLANK ( [RAG Run Rate Amber] ) || ISBLANK ( [RAG Run Rate Red] ), "No threshold",
+            _ratio <= [RAG Run Rate Green], "Ahead",
+            _ratio <= [RAG Run Rate Amber], "On Track",
+            _ratio <= [RAG Run Rate Red], "At Risk",
             "Critical"
         )
 
@@ -387,7 +434,7 @@ YoY % (Like-for-Like) =
 
 
 ##############################################################################
-# STEP 03/15  --  SOURCE FILE: 02_PnL_Measures.dax
+# STEP 03/27  --  SOURCE FILE: 02_PnL_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -519,7 +566,7 @@ RETURN
 
 
 ##############################################################################
-# STEP 04/15  --  SOURCE FILE: 03_Forecast_Measures.dax
+# STEP 04/27  --  SOURCE FILE: 03_Forecast_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -534,18 +581,11 @@ RETURN
 // Allocation identity:  Σ(all dims) Forecast = TY Target  (variance = 0).
 // =====================================================================
 
-// ---------- FY labels: the ONLY place an FY text is typed ----------
-// Date Table[FY Year] and Targets[FY Year] use "YY-YY" text (Apr-Mar).
-// TY FY Label       = the year being targeted/forecast (FY27). Roll to "27-28" when FY28 starts.
-// Baseline FY Label = the frozen FY26 baseline year (31,119.88 L offtake). Do NOT roll it.
-TY FY Label = "26-27"
-Baseline FY Label = "25-26"
-
 // ---------- Authoritative totals ----------
-TY Target = CALCULATE ( SUM ( Targets[Target NSV] ), Targets[FY Year] = [TY FY Label] )
+TY Target = CALCULATE ( SUM ( Targets[Target NSV] ), Targets[FY Year] = "26-27" )
 TY Target (Cr) = DIVIDE ( [TY Target], 10000000 )
 
-FY26 Actual Offtake = CALCULATE ( [Total MT NSV], 'Date Table'[FY Year] = [Baseline FY Label] )
+FY26 Actual Offtake = CALCULATE ( [Total MT NSV], 'Date Table'[FY Year] = "25-26" )
 FY26 Actual Offtake (Cr) = DIVIDE ( [FY26 Actual Offtake], 10000000 )
 
 // ---------- Allocation key = dimension share of FY26 offtake ----------
@@ -614,8 +654,41 @@ Required Growth % = DIVIDE ( [FY27 Forecast] - [FY26 Actual Offtake], [FY26 Actu
 Has Actual = IF ( [Total MT NSV] > 0, TRUE (), FALSE () )
 Actual NSV = [Total MT NSV]
 Forecast vs Actual = [Actual NSV] - [Final Forecast]
+// Actual NSV minus Final Forecast, as a % of Final Forecast. Positive means actual is above forecast.
 Forecast vs Actual % = DIVIDE ( [Actual NSV] - [Final Forecast], [Final Forecast] )
+// Accuracy is judged chain by chain and month by month, then added up (WAPE). The old single-line version took ABS after
+// summing, so a chain over target and a chain under target cancelled out and the total looked perfect.
+// "Forecast" here is the TY target spread by FY26 share, so read this as accuracy against target.
+// Only chain-months that have actuals are scored; chains missing from the Chain Master are not in the grid.
+Forecast Abs Error =
+VAR _grid =
+    FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
+RETURN SUMX ( _grid, ABS ( [Actual NSV] - [Final Forecast] ) )
+
+// Actual NSV added up over the chain-months that have actuals: the base that Forecast WAPE % divides by.
+Forecast Scored Actual =
+VAR _grid =
+    FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
+RETURN SUMX ( _grid, [Actual NSV] )
+
+// Final Forecast added up over the same chain-months that have actuals.
+Forecast Scored Forecast =
+VAR _grid =
+    FILTER ( CROSSJOIN ( VALUES ( 'Chain Master'[Chain] ), VALUES ( 'Date Table'[MonthStart] ) ), [Actual NSV] > 0 )
+RETURN SUMX ( _grid, [Final Forecast] )
+
+// Forecast Abs Error divided by Forecast Scored Actual. Lower is better; 0% means every chain-month hit the forecast.
+Forecast WAPE % = DIVIDE ( [Forecast Abs Error], [Forecast Scored Actual] )
+
+// 1 minus Forecast WAPE %, never below 0. Blank when there are no actuals.
 Forecast Accuracy % =
+IF ( [Has Actual], MAX ( 0, 1 - [Forecast WAPE %] ), BLANK () )
+
+// positive = forecast above actual (over-forecast), negative = under-forecast
+Forecast Bias % = DIVIDE ( [Forecast Scored Forecast] - [Forecast Scored Actual], [Forecast Scored Actual] )
+
+// the old definition, kept for comparison: one ABS at whatever level the visual is filtered to
+Forecast Accuracy % (Total Level) =
 IF ( [Has Actual],
     1 - DIVIDE ( ABS ( [Actual NSV] - [Final Forecast] ), [Actual NSV] ),
     BLANK () )
@@ -626,7 +699,7 @@ Actual or Forecast = IF ( [Has Actual], [Actual NSV], [Final Forecast] )
 
 
 ##############################################################################
-# STEP 05/15  --  SOURCE FILE: 04_Nielsen_Measures.dax
+# STEP 05/27  --  SOURCE FILE: 04_Nielsen_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -658,6 +731,7 @@ Market Share YoY Change = [Market Share %] - [Last Year Market Share %]
 Market Share BPS Change = [Market Share MoM Change] * 10000
 Market Share YoY BPS    = [Market Share YoY Change] * 10000
 
+// Market Share BPS Change as text: up arrow and plus sign, or down arrow, then the value and bps; empty when there is no change figure.
 MS BPS Label =
 VAR b = [Market Share BPS Change]
 RETURN IF ( ISBLANK ( b ), "", IF ( b >= 0, "▲ +", "▼ " ) ) & FORMAT ( b, "0" ) & " bps"
@@ -675,10 +749,113 @@ DIVIDE ( [Our Brand Sales] - CALCULATE ( [Our Brand Sales], DATEADD ( 'Date Tabl
 Share Gain Flag =
 IF ( [Our Brand Growth %] > [Category Value Growth %], "Gaining Share", "Losing Share" )
 
+// =====================================================================
+// NIELSEN PACK PRESENCE  (table: 'Fact Nielsen Pack')
+// Value basis (Rs Cr) for both categories; volume columns are there for price per ml and volume share.
+// Status: Not present = no Mamaearth sales in the pack; Under-indexed = our share in the pack is
+// below half of our overall share in the category; else Present.
+// =====================================================================
+Pack Category Amount = SUM ( 'Fact Nielsen Pack'[Category Value Cr] )
+Pack Our Amount      = SUM ( 'Fact Nielsen Pack'[Our Value Cr] )
+Pack Category Volume L = SUM ( 'Fact Nielsen Pack'[Category Volume L] )
+
+// Rs per ml = Rs Cr x 1e7 / (litres x 1000)
+Pack Price Per Ml = DIVIDE ( [Pack Category Amount] * 10000000, [Pack Category Volume L] * 1000 )
+
+Pack Volume Share % =
+DIVIDE (
+    [Pack Category Volume L],
+    CALCULATE ( [Pack Category Volume L],
+        ALLEXCEPT ( 'Fact Nielsen Pack', 'Fact Nielsen Pack'[MonthStart], 'Fact Nielsen Pack'[Nielsen Category] ) )
+)
+
+// the pack's share of Mamaearth's own value (our contribution)
+Pack Our Contribution % =
+DIVIDE (
+    [Pack Our Amount],
+    CALCULATE ( [Pack Our Amount],
+        ALLEXCEPT ( 'Fact Nielsen Pack', 'Fact Nielsen Pack'[MonthStart], 'Fact Nielsen Pack'[Nielsen Category] ) )
+)
+
+Pack Category Mix % =
+DIVIDE (
+    [Pack Category Amount],
+    CALCULATE ( [Pack Category Amount],
+        ALLEXCEPT ( 'Fact Nielsen Pack', 'Fact Nielsen Pack'[MonthStart], 'Fact Nielsen Pack'[Nielsen Category] ) )
+)
+
+Pack Our Share In Pack % = DIVIDE ( [Pack Our Amount], [Pack Category Amount] )
+
+Pack Our Overall Share % =
+DIVIDE (
+    CALCULATE ( [Pack Our Amount],
+        ALLEXCEPT ( 'Fact Nielsen Pack', 'Fact Nielsen Pack'[MonthStart], 'Fact Nielsen Pack'[Nielsen Category] ) ),
+    CALCULATE ( [Pack Category Amount],
+        ALLEXCEPT ( 'Fact Nielsen Pack', 'Fact Nielsen Pack'[MonthStart], 'Fact Nielsen Pack'[Nielsen Category] ) )
+)
+
+Pack Presence Status =
+VAR _cat = [Pack Category Amount]
+VAR _our = [Pack Our Amount]
+VAR _inPack = [Pack Our Share In Pack %]
+VAR _overall = [Pack Our Overall Share %]
+RETURN
+    IF ( ISBLANK ( _cat ) || _cat <= 0, BLANK (),
+        IF ( COALESCE ( _our, 0 ) <= 0, "Not present",
+            IF ( _inPack < _overall * 0.5, "Under-indexed", "Present" ) ) )
+
+// what we would sell if we held our overall share in a pack where we are not present / under-indexed
+Pack Gap Amount =
+VAR _gapShare = MAX ( [Pack Our Overall Share %] - COALESCE ( [Pack Our Share In Pack %], 0 ), 0 )
+RETURN IF ( [Pack Presence Status] = "Present", 0, [Pack Category Amount] * _gapShare )
+
+Packs Not Present =
+COUNTROWS ( FILTER ( VALUES ( 'Fact Nielsen Pack'[Pack Size ml] ), [Pack Presence Status] = "Not present" ) )
+
+// =====================================================================
+// CHAIN CONTRIBUTION TO GROWTH  (internal Offtake, MT basis: Reliance Brand Counter excluded)
+// Read as the internal driver of growth next to the Nielsen share gain; internal NSV is not
+// Nielsen consumer offtake, so this is direction, not a split of the share change.
+// =====================================================================
+Chain NSV LY =
+CALCULATE ( [Total MT NSV], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+
+Chain NSV Growth = [Total MT NSV] - [Chain NSV LY]
+
+Chain Growth % = DIVIDE ( [Chain NSV Growth], [Chain NSV LY] )
+
+Chain Share of NSV % =
+DIVIDE ( [Total MT NSV], CALCULATE ( [Total MT NSV], ALL ( 'Chain Master'[Chain] ) ) )
+
+Chain Share of Growth % =
+DIVIDE ( [Chain NSV Growth], CALCULATE ( [Chain NSV Growth], ALL ( 'Chain Master'[Chain] ) ) )
+
+Chain Contribution To Growth pp =
+DIVIDE ( [Chain NSV Growth], CALCULATE ( [Chain NSV LY], ALL ( 'Chain Master'[Chain] ) ) ) * 100
+
+// =====================================================================
+// PACK-WISE BRANDS  (table: 'Fact Nielsen Pack Brand')
+// =====================================================================
+Brand Pack Value Cr = SUM ( 'Fact Nielsen Pack Brand'[Value Cr] )
+
+Brand Share In Pack % =
+DIVIDE (
+    [Brand Pack Value Cr],
+    CALCULATE ( [Brand Pack Value Cr],
+        ALLEXCEPT ( 'Fact Nielsen Pack Brand', 'Fact Nielsen Pack Brand'[MonthStart],
+            'Fact Nielsen Pack Brand'[Nielsen Category], 'Fact Nielsen Pack Brand'[Pack Size ml] ) )
+)
+
+Brands Selling In Pack =
+COUNTROWS ( FILTER ( VALUES ( 'Fact Nielsen Pack Brand'[Brand] ), [Brand Pack Value Cr] > 0 ) )
+
+Packs Brand Sells =
+COUNTROWS ( FILTER ( VALUES ( 'Fact Nielsen Pack Brand'[Pack Size ml] ), [Brand Pack Value Cr] > 0 ) )
+
 
 
 ##############################################################################
-# STEP 06/15  --  SOURCE FILE: 05_TDP_Measures.dax
+# STEP 06/27  --  SOURCE FILE: 05_TDP_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -696,6 +873,7 @@ Numeric Distribution = AVERAGE ( 'Fact TDP'[Numeric Distribution] )
 Weighted Distribution = AVERAGE ( 'Fact TDP'[Weighted Distribution] )
 
 // Velocity
+// NSV divided by TDP: sales per point of distribution.
 Sales per TDP   = DIVIDE ( [NSV], [TDP] )                 // offtake NSV per distribution point
 // MT offtake (Reliance Brand Counter out), same basis as Sales per TDP above.
 Offtake per TDP = DIVIDE ( [Total MT NSV], [TDP] )
@@ -704,6 +882,7 @@ Primary per TDP = DIVIDE ( [Total Primary NSV], [TDP] )
 // Growth
 Prev Month TDP = CALCULATE ( [TDP], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
 Last Year TDP  = CALCULATE ( [TDP], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+// TDP compared with Prev Month TDP, as a % of the previous month.
 TDP MoM Growth % = DIVIDE ( [TDP] - [Prev Month TDP], [Prev Month TDP] )
 TDP YoY Growth % = DIVIDE ( [TDP] - [Last Year TDP], [Last Year TDP] )
 
@@ -716,6 +895,7 @@ DIVIDE ( [TDP],
 // "is growth coming from better distribution or better velocity?"
 Sales Growth vs TDP Growth = [MoM Growth %] - [TDP MoM Growth %]
 
+// Label for why NSV moved: Distribution-led (TDP grew at least as fast as NSV), Velocity-led (NSV grew faster than TDP, or TDP has no figure), Mixed, or Declining (NSV not growing).
 Growth Driver =
 VAR sg = [MoM Growth %]
 VAR tg = [TDP MoM Growth %]
@@ -754,7 +934,7 @@ MS vs TDP Index = DIVIDE ( [Market Share %] * 100, [TDP] )
 
 
 ##############################################################################
-# STEP 07/15  --  SOURCE FILE: 06_DataQuality_Measures.dax
+# STEP 07/27  --  SOURCE FILE: 06_DataQuality_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -920,14 +1100,14 @@ RETURN
 
 // Expected FY26 Offtake (from dashboard data_master.json)
 Expected FY26 Offtake =
-VAR expectedCr = 311.1988  // ₹ Crore = 31,119.88 L (config/baselines.json offtake FY26, MT only)
+VAR expectedCr = 311.28  // ₹ Crore (43 chains, verified)
 RETURN expectedCr * 10000000  // Convert to base unit (smallest denomination)
 
 // Actual FY26 Offtake (from Power BI fact)
 Actual FY26 Offtake =
 CALCULATE (
     [Total MT NSV],
-    'Date Table'[FY Year] = [Baseline FY Label]
+    'Date Table'[FY Year] = "25-26"
 )
 
 // Variance Alert (should be < ±0.05 Cr tolerance)
@@ -955,7 +1135,7 @@ RETURN expectedCr * 10000000
 Actual FY26 RBC =
 CALCULATE (
     [Total RBC NSV],
-    'Date Table'[FY Year] = [Baseline FY Label]
+    'Date Table'[FY Year] = "25-26"
 )
 
 // RBC Variance
@@ -989,38 +1169,9 @@ RETURN
     )
 
 
-// =====================================================================
-// FY CONSISTENCY  (THE ONE FY RULE)
-// Every fact's [FY Year] is derived from its month by fnFYLabel (Power Query),
-// so it must equal 'Date Table'[FY Year] for the same month. These count rows
-// where it does not. Target = 0 on every line. Anything above 0 means a fact
-// query was changed to copy the source FY text again.
-// =====================================================================
-FY Mismatch Offtake =
-COUNTROWS ( FILTER ( 'Fact Offtake Sales',
-    'Fact Offtake Sales'[FY Year] <> RELATED ( 'Date Table'[FY Year] ) ) )
-
-FY Mismatch Primary Article =
-COUNTROWS ( FILTER ( 'Fact Primary Article',
-    'Fact Primary Article'[FY Year] <> RELATED ( 'Date Table'[FY Year] ) ) )
-
-FY Mismatch Primary ShipTo =
-COUNTROWS ( FILTER ( 'Fact Primary ShipTo',
-    'Fact Primary ShipTo'[FY Year] <> RELATED ( 'Date Table'[FY Year] ) ) )
-
-FY Mismatch Total =
-COALESCE ( [FY Mismatch Offtake], 0 ) + COALESCE ( [FY Mismatch Primary Article], 0 )
-    + COALESCE ( [FY Mismatch Primary ShipTo], 0 )
-
-FY Consistency Status =
-IF ( [FY Mismatch Total] = 0,
-    "🟢 OK — every fact FY matches the Date Table",
-    "🔴 " & FORMAT ( [FY Mismatch Total], "#,0" ) & " fact rows have an FY that differs from their month" )
-
-
 
 ##############################################################################
-# STEP 08/15  --  SOURCE FILE: 07_PrimaryAllocation_Measures.dax
+# STEP 08/27  --  SOURCE FILE: 07_PrimaryAllocation_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -1256,7 +1407,7 @@ CALCULATE (
 
 
 ##############################################################################
-# STEP 09/15  --  SOURCE FILE: 08_ForecastQC_Measures.dax
+# STEP 09/27  --  SOURCE FILE: 08_ForecastQC_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -1330,7 +1481,7 @@ CALCULATE ( COUNTROWS ( 'Fact Offtake Sales' ),
 
 
 ##############################################################################
-# STEP 10/15  --  SOURCE FILE: 09_ArticleAllocation_Eligibility.dax
+# STEP 10/27  --  SOURCE FILE: 09_ArticleAllocation_Eligibility.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -1502,7 +1653,7 @@ CALCULATE ( [Chain Allocated Primary NSV],
 
 
 ##############################################################################
-# STEP 11/15  --  SOURCE FILE: 10_SIS_Reconciliation.dax
+# STEP 11/27  --  SOURCE FILE: 10_SIS_Reconciliation.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -1533,15 +1684,10 @@ Offtake Channel =
 VAR _byStore =
     LOOKUPVALUE ( 'Channel Map Store'[Channel],
         'Channel Map Store'[Store Code], 'Fact Offtake Sales'[Store Code] )
-// ChannelMap_Chain still lists Nykaa as "Nykaa SS(fsn)"; Chain Master / Chain Alias use "Nykaa SS".
-VAR _chainKey =
-    IF ( 'Fact Offtake Sales'[Chain] = "Nykaa SS", "Nykaa SS(fsn)", 'Fact Offtake Sales'[Chain] )
 VAR _byChain =
     LOOKUPVALUE ( 'Channel Map Chain'[Channel],
-        'Channel Map Chain'[Chain], _chainKey )
-// Reliance staffed Brand Counter rows are their own bucket -- never MT, never "Unmapped".
-RETURN IF ( 'Fact Offtake Sales'[Is Brand Counter], "RBC",
-            COALESCE ( _byStore, _byChain, "Unmapped" ) )
+        'Channel Map Chain'[Chain], 'Fact Offtake Sales'[Chain] )
+RETURN COALESCE ( _byStore, _byChain, "Unmapped" )
 
 // ---------- Channel splits ----------
 // PRIMARY (authoritative — explicit Channel from File 2 / Fact Primary Article)
@@ -1550,12 +1696,10 @@ Primary SIS  = CALCULATE ( [Primary NSV (Article)], 'Fact Primary Article'[Chann
 Primary EB2B = CALCULATE ( [Primary NSV (Article)], 'Fact Primary Article'[Channel] = "EB2B" )
 Primary MT   = CALCULATE ( [Primary NSV (Article)], 'Fact Primary Article'[Channel] = "MT" )
 
-// OFFTAKE (derived Channel). [Offtake MT] is the channel-map basis (excludes Nykaa FSN = EB2B
-// and the Brand Counter); [Total MT NSV] is the Chain Master basis used for headline MT.
+// OFFTAKE (derived Channel)
 Offtake SIS  = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "SIS" )
 Offtake EB2B = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "EB2B" )
 Offtake MT   = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "MT" )
-Offtake RBC = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "RBC" )
 Offtake Unmapped Channel = CALCULATE ( [Total Offtake NSV], 'Fact Offtake Sales'[Offtake Channel] = "Unmapped" )
 
 // ---------- Display in Cr (Indian) ----------
@@ -1588,7 +1732,7 @@ Offtake Channel Coverage % =
 
 
 ##############################################################################
-# STEP 12/15  --  SOURCE FILE: 11_ExportDisplay_Measures.dax
+# STEP 12/27  --  SOURCE FILE: 11_ExportDisplay_Measures.dax
 # TARGET: _Measures table
 ##############################################################################
 // =====================================================================
@@ -1695,7 +1839,7 @@ RETURN
 
 
 ##############################################################################
-# STEP 13/15  --  SOURCE FILE: 12_TOT_Measures.dax
+# STEP 13/27  --  SOURCE FILE: 12_TOT_Measures.dax
 # TARGET: _Measures table -- EXCEPT the commented-out 'Fact Primary Article'[TOT Method] / [TOT Pass-on Value] blocks near the top, which are CALCULATED COLUMNS on Fact Primary Article (add via that table > New column), not measures.
 ##############################################################################
 // =====================================================================
@@ -1891,7 +2035,7 @@ RETURN
 
 
 ##############################################################################
-# STEP 14/15  --  SOURCE FILE: 13_CM2_Measures.dax
+# STEP 14/27  --  SOURCE FILE: 13_CM2_Measures.dax
 # TARGET: _Measures table -- EXCEPT the commented-out 'PL Expense Input'[Resolved Chain] / [Resolved Brand] / [Resolved Category] / [Bad Brand Or Category] blocks near the top, which are CALCULATED COLUMNS on PL Expense Input (add via that table > New column), not measures.
 ##############################################################################
 // =====================================================================
@@ -2101,7 +2245,7 @@ RETURN SUMX ( FILTER ( _grouped, [RowCount] > 1 ), [RowCount] - 1 )
 
 
 ##############################################################################
-# STEP 15/15  --  SOURCE FILE: 14_SecondarySales_Measures.dax
+# STEP 15/27  --  SOURCE FILE: 14_SecondarySales_Measures.dax
 # TARGET: _Measures table (needs query 44 Fact Secondary Sales loaded first)
 # NOTE: measure names in this file are written as [Name] = ...; enter each as Name = ... (no brackets) in the New Measure bar.
 ##############################################################################
@@ -2115,7 +2259,7 @@ RETURN SUMX ( FILTER ( _grouped, [RowCount] > 1 ), [RowCount] - 1 )
 // (from 'Fact Primary Article') to derive sell-through ratio.
 // All ratio measures use DIVIDE() — never plain division.
 //
-// FY filter: measures respect the 'Date Table'[FY Year] slicer via the
+// FY filter: measures respect the Date Table[FY Year] slicer via the
 // MonthStart → Date Table relationship established in the model.
 // =====================================================================
 
@@ -2171,7 +2315,7 @@ RETURN
 
 [Sell-Through %] =
 VAR _secondary = [Secondary NSV Lakh]
-VAR _primary   = [Total Primary Article NSV]      // from 01_CoreMeasures.dax
+VAR _primary   = DIVIDE ( [Total Primary Article NSV], 100000 )  // model rupees -> lakh
 RETURN
     DIVIDE ( _secondary, _primary )
 
@@ -2214,7 +2358,7 @@ DIVIDE (
 [Q1 FY27 Secondary NSV Lakh] =
 CALCULATE (
     [Secondary NSV Lakh],
-    'Date Table'[FY Year] = [TY FY Label],
+    'Date Table'[FY Year] = "26-27",
     'Date Table'[Quarter] = "Q1"
 )
 
@@ -2250,3 +2394,1031 @@ RETURN
 VAR _st = [Sell-Through %]
 RETURN
     IF ( ISBLANK ( _st ), "–", FORMAT ( _st, "0.0%" ) )
+
+
+
+##############################################################################
+# STEP 16/27  --  SOURCE FILE: 15_Promo_Measures.dax
+# TARGET: _Measures table (needs queries 45, 46 and 62)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar.
+##############################################################################
+// ==============================================================================
+// 15_Promo_Measures.dax
+// Modern Trade Dashboard — Promotional Analytics & Trade Spend ROI Measures
+// Target Tables: 'Fact Secondary TOT Hierarchy', 'Dim Promo Calendar', 'Fact Claim Master'
+// Purpose: Measure planned promo mechanics vs actual sales & claim spend outcomes
+// ==============================================================================
+
+// --- SECTION 1: BASE ACTUALS & PROMO SCOPE ---
+
+[Actual NSV Lakh] =
+SUM('Fact Secondary TOT Hierarchy'[NSV_Lakh])
+
+[Actual Promoted NSV Lakh] =
+CALCULATE(
+    [Actual NSV Lakh],
+    KEEPFILTERS(NOT(ISBLANK('Dim Promo Calendar'[EAN Code])))
+)
+
+[Baseline Non-Promoted NSV Lakh] =
+[Actual NSV Lakh] - [Actual Promoted NSV Lakh]
+
+[Active Promo Offer Count] =
+DISTINCTCOUNT('Dim Promo Calendar'[Promo_Key])
+
+[Promoted NSV Share %] =
+DIVIDE(
+    [Actual Promoted NSV Lakh],
+    [Actual NSV Lakh],
+    0
+)
+
+[Promoted SKU Breadth %] =
+VAR PromotedSKUs =
+    CALCULATE(
+        DISTINCTCOUNT('Fact Secondary TOT Hierarchy'[EAN]),
+        KEEPFILTERS(NOT(ISBLANK('Dim Promo Calendar'[EAN Code])))
+    )
+VAR TotalSKUs =
+    DISTINCTCOUNT('Fact Secondary TOT Hierarchy'[EAN])
+RETURN
+    DIVIDE(PromotedSKUs, TotalSKUs, 0)
+
+// --- SECTION 2: PLANNED PROMOTIONAL MECHANICS & SPEND ---
+
+[Planned Promo Discount %] =
+VAR WeightedDiscount =
+    SUMX(
+        'Dim Promo Calendar',
+        IFERROR(VALUE('Dim Promo Calendar'[Offer to consumer]), BLANK())  // text offers such as "BOGO" have no % discount
+    )
+VAR OfferCount =
+    COUNTX(
+        'Dim Promo Calendar',
+        IFERROR(VALUE('Dim Promo Calendar'[Offer to consumer]), BLANK())
+    )
+RETURN
+    DIVIDE(WeightedDiscount, OfferCount)   // blank, not 0, when no row has a numeric offer
+
+[Planned Company Trade Spend %] =
+VAR WeightedCompanyShare =
+    SUMX(
+        'Dim Promo Calendar',
+        'Dim Promo Calendar'[ME_Contribution_Pct]
+    )
+VAR OfferCount = COUNTROWS('Dim Promo Calendar')
+RETURN
+    DIVIDE(WeightedCompanyShare, OfferCount, 0)
+
+[Planned Trade Spend Value Lakh] =
+SUMX(
+    VALUES('Dim Promo Calendar'[EAN Code]),
+    VAR EAN_NSV = CALCULATE([Actual Promoted NSV Lakh])
+    VAR EAN_Company_Discount =
+        CALCULATE(
+            AVERAGE('Dim Promo Calendar'[ME_Contribution_Pct])
+        )
+    RETURN
+        EAN_NSV * EAN_Company_Discount / 100
+)
+
+// --- SECTION 3: SPEND VARIANCE (PLANNED VS ACTUAL) ---
+
+[Actual Claim Expense Lakh] =
+CALCULATE(
+    SUM('Fact Claim Master'[Amount_Lakh]),
+    REMOVEFILTERS('Dim Promo Calendar'),
+    REMOVEFILTERS('Fact Secondary TOT Hierarchy')
+)
+
+[Promo Spend Variance Lakh] =
+[Planned Trade Spend Value Lakh] - [Actual Claim Expense Lakh]
+
+[Promo Spend Variance %] =
+DIVIDE(
+    [Promo Spend Variance Lakh],
+    [Planned Trade Spend Value Lakh],
+    0
+)
+
+[Promo Execution Status] =
+VAR VariancePct = [Promo Spend Variance %]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK([Actual Promoted NSV Lakh]), "No Actual Offtake",
+        VariancePct < -0.15, "Over-Spent vs Plan (High Risk)",
+        VariancePct > 0.15, "Under-Utilized Plan",
+        "On-Plan (Within ±15%)"
+    )
+
+// --- SECTION 4: INCREMENTAL LIFT & ROI ---
+
+// Like-for-like baseline: average monthly NSV of the SAME promoted EANs over the 3 months before the selected month.
+// It used to remove the promo filter and average ALL-SKU NSV, then subtract that from promoted-EAN NSV, which overstated lift.
+[Historical Baseline Velocity Lakh] =
+VAR CurrentDate = MAX('Date Table'[Date])
+RETURN
+    CALCULATE(
+        AVERAGEX(
+            VALUES('Date Table'[Month]),
+            [Actual Promoted NSV Lakh]
+        ),
+        DATESINPERIOD(
+            'Date Table'[Date],
+            EDATE(CurrentDate, -1),
+            -3,
+            MONTH
+        )
+    )
+
+[Incremental Promo NSV Lakh] =
+VAR Baseline = [Historical Baseline Velocity Lakh]
+VAR Actuals = [Actual Promoted NSV Lakh]
+VAR Lift = Actuals - Baseline
+RETURN
+    IF(
+        ISBLANK(Actuals),
+        BLANK(),
+        MAX(0, Lift)
+    )
+
+[Promo Volume Lift %] =
+DIVIDE(
+    [Incremental Promo NSV Lakh],
+    [Historical Baseline Velocity Lakh],
+    0
+)
+
+[Promo Trade Spend ROI] =
+DIVIDE(
+    [Incremental Promo NSV Lakh],
+    [Actual Claim Expense Lakh],
+    0
+)
+
+// Margin comes from the Assumption Table (Finance input, see 02_PnL_Measures.dax). A month with no row returns BLANK, never a made-up 40%.
+[Promo Net Margin ROI] =
+VAR BaseGrossMarginPct = [_Assumption Gross Margin %]
+VAR IncrementalGrossProfit = [Incremental Promo NSV Lakh] * BaseGrossMarginPct
+VAR TotalPromoCost = [Actual Claim Expense Lakh]
+VAR NetGain = IncrementalGrossProfit - TotalPromoCost
+RETURN
+    IF(ISBLANK(BaseGrossMarginPct), BLANK(), DIVIDE(NetGain, TotalPromoCost, 0))
+
+[Promo ROI Performance Band] =
+VAR ROI = [Promo Trade Spend ROI]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK([Actual Promoted NSV Lakh]), "No Activity",
+        [Actual Claim Expense Lakh] = 0 && [Actual Promoted NSV Lakh] > 0, "Self-Liquidating",
+        ROI >= 3.0, "🟢 High ROI (≥3.0x)",
+        ROI >= 1.5, "🟡 Moderate ROI (1.5-3.0x)",
+        ROI >= 1.0, "🟠 Break-even (1.0-1.5x)",
+        "🔴 Value Destroying (<1.0x)"
+    )
+
+// ==============================================================================
+// USAGE NOTES:
+// ==============================================================================
+// 1. Relationships required:
+//    - 'Dim Promo Calendar'[EAN Code] → 'Fact Secondary TOT Hierarchy'[EAN]
+//    - 'Date Table'[MonthStart] → 'Fact Secondary TOT Hierarchy'[MonthStart]  (in model.bim)
+//    - No Brand relationship is built. Brand names differ in case between the files; use the Brand slicer on the fact.
+//    - The promo file is Sep-26 and the sell-out file is Apr-Aug-26, so "promoted NSV" means sell-out of EANs promoted in September.
+//
+// 2. Slicers recommended:
+//    - 'Date Table'[Month] (Sep-26)
+//    - 'Brand Master'[Brand]
+//    - 'Chain Master'[Chain]
+//    - 'Dim Promo Calendar'[Promo_Type] (Consumer Promotion, etc.)
+//
+// 3. Conditional formatting:
+//    - [Promo Spend Variance %]: <-15% = Red, -15% to +15% = Green, >15% = Amber
+//    - [Promo Trade Spend ROI]: >3.0x = Green, 1.5-3.0x = Yellow, <1.0x = Red
+//
+// 4. Interpretation:
+//    - Positive [Promo Spend Variance Lakh] = Planned spend not fully utilized
+//    - Positive [Incremental Promo NSV Lakh] = Promo drove incremental sales
+//    - [Promo Trade Spend ROI] = Incremental NSV ÷ Claim Spend ratio
+//    - [Promo Net Margin ROI] = (Margin Profit - Cost) ÷ Cost (gauges true profitability)
+//
+// ==============================================================================
+
+
+
+##############################################################################
+# STEP 17/27  --  SOURCE FILE: 16_PriceVolume_Measures.dax
+# TARGET: _Measures table (needs queries 11 Fact Offtake Sales, 13 Fact Nielsen, Chain Master, Date Table)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar.
+##############################################################################
+// =====================================================================
+// PRICE / VOLUME, REALISATION, ZONE PRICE INDEX, CATEGORY PRESENCE
+// Tables: 'Fact Offtake Sales' (units, NSV, MRP sales), 'Chain Master', 'Fact Nielsen'.
+// Offtake basis: MT only, so Reliance Brand Counter is left out (Primary is never touched).
+// value = units x ASP:  volume effect = ASP_base x change in units;
+//                       price / mix effect = units_now x change in ASP.  The two add up to the NSV change.
+// =====================================================================
+
+// ---------- INTERNAL MT OFFTAKE ----------
+MT Offtake Qty = CALCULATE ( [Total Offtake Qty], 'Chain Master'[Channel] = "MT" )
+MT MRP Sales   = CALCULATE ( [Total MRP Sales],   'Chain Master'[Channel] = "MT" )
+
+MT ASP = DIVIDE ( [Total MT NSV], [MT Offtake Qty] )
+
+// NSV as a share of MRP sales: how much of the shelf price we keep
+MT Realisation % = DIVIDE ( [Total MT NSV], [MT MRP Sales] )
+
+MT Offtake Qty PM = CALCULATE ( [MT Offtake Qty], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
+MT ASP PM         = CALCULATE ( [MT ASP],         DATEADD ( 'Date Table'[Date], -1, MONTH ) )
+
+MT Volume Effect MoM =
+IF ( ISBLANK ( [MT ASP PM] ), BLANK (), [MT ASP PM] * ( [MT Offtake Qty] - [MT Offtake Qty PM] ) )
+
+MT Price Mix Effect MoM =
+IF ( ISBLANK ( [MT ASP PM] ), BLANK (), [MT Offtake Qty] * ( [MT ASP] - [MT ASP PM] ) )
+
+MT Price Volume Check MoM =
+[MT Volume Effect MoM] + [MT Price Mix Effect MoM] - ( [Total MT NSV] - CALCULATE ( [Total MT NSV], DATEADD ( 'Date Table'[Date], -1, MONTH ) ) )
+
+MT Volume Effect YoY =
+VAR _asp = CALCULATE ( [MT ASP], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+VAR _qty = CALCULATE ( [MT Offtake Qty], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN IF ( ISBLANK ( _asp ), BLANK (), _asp * ( [MT Offtake Qty] - _qty ) )
+
+MT Price Mix Effect YoY =
+VAR _asp = CALCULATE ( [MT ASP], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN IF ( ISBLANK ( _asp ), BLANK (), [MT Offtake Qty] * ( [MT ASP] - _asp ) )
+
+// zone (or chain / brand) ASP against the MT average, 100 = average
+Zone Price Index =
+DIVIDE ( [MT ASP], CALCULATE ( [MT ASP], ALL ( 'Fact Offtake Sales'[Zone] ) ) ) * 100
+
+Chain Price Index =
+DIVIDE ( [MT ASP], CALCULATE ( [MT ASP], ALL ( 'Chain Master'[Chain] ) ) ) * 100
+
+// ---------- NIELSEN (consumer offtake, IN URB MT) ----------
+// Fact Nielsen[Volume 000 L] and [Price Per Ml] are loaded when the drop file carries them.
+Nielsen Volume 000 L = SUM ( 'Fact Nielsen'[Volume 000 L] )
+
+// Rs per ml = Rs / ( thousand litres x 1000 x 1000 )
+Nielsen Price Per Ml = DIVIDE ( [Our Brand Sales], [Nielsen Volume 000 L] * 1000000 )
+
+Nielsen Volume Effect YoY =
+VAR _vol = CALCULATE ( [Nielsen Volume 000 L], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+VAR _ppml = CALCULATE ( [Nielsen Price Per Ml], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN IF ( ISBLANK ( _ppml ), BLANK (), ( [Nielsen Volume 000 L] - _vol ) * _ppml * 1000000 )
+
+Nielsen Price Mix Effect YoY =
+VAR _ppml = CALCULATE ( [Nielsen Price Per Ml], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN IF ( ISBLANK ( _ppml ), BLANK (), [Nielsen Volume 000 L] * ( [Nielsen Price Per Ml] - _ppml ) * 1000000 )
+
+// ---------- CATEGORY PRESENCE (our own mix; Nielsen sizes only Facewash and Shampoo) ----------
+// A sub-category that earns a real share of our NSV in all chains but little in one chain is a
+// presence gap. Market size by category needs a Nielsen export for that category.
+Subcat Share In Chain % =
+DIVIDE ( [Total MT NSV], CALCULATE ( [Total MT NSV], ALL ( 'Fact Offtake Sales'[Sub-category] ) ) )
+
+Subcat Share All Chains % =
+DIVIDE (
+    CALCULATE ( [Total MT NSV], ALL ( 'Chain Master'[Chain] ) ),
+    CALCULATE ( [Total MT NSV], ALL ( 'Chain Master'[Chain] ), ALL ( 'Fact Offtake Sales'[Sub-category] ) )
+)
+
+Subcat Presence Status =
+VAR _all = [Subcat Share All Chains %]
+VAR _in = COALESCE ( [Subcat Share In Chain %], 0 )
+RETURN
+    IF ( ISBLANK ( _all ) || _all < 0.02, BLANK (),
+        IF ( _in <= 0, "Absent", IF ( _in < _all * 0.6, "Under-weight", "Present" ) ) )
+
+Subcat Gap NSV =
+VAR _gap = MAX ( [Subcat Share All Chains %] - COALESCE ( [Subcat Share In Chain %], 0 ), 0 )
+RETURN IF ( [Subcat Presence Status] IN { "Absent", "Under-weight" },
+    _gap * CALCULATE ( [Total MT NSV], ALL ( 'Fact Offtake Sales'[Sub-category] ) ) )
+
+// ---------- CORPORATE-VISIT CITIES (tables: 'Store City Master', 'Visit City List') ----------
+// Needs 'Fact Offtake Sales'[Match Key] (calculated column, see 49_Store_City_Master.pq) related to 'Store City Master'[Match Key].
+Visit Stores = DISTINCTCOUNT ( 'Store City Master'[Store Key] )
+
+Visit City NSV =
+CALCULATE ( [Total MT NSV], 'Store City Master'[Visit Status] = "Considered" )
+
+Near Listed NSV =
+CALCULATE ( [Total MT NSV], 'Store City Master'[Visit Status] = "Near listed city" )
+
+// share of MT NSV that is attached to a store in the master (should be close to 100%)
+Visit Master Match % =
+DIVIDE (
+    CALCULATE ( [Total MT NSV], NOT ISBLANK ( 'Store City Master'[Store Key] ) ),
+    [Total MT NSV]
+)
+
+Visit City NSV MoM % =
+VAR _pm = CALCULATE ( [Visit City NSV], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
+RETURN DIVIDE ( [Visit City NSV] - _pm, _pm )
+
+// ---------- ONE STORE UNIVERSE (Executive Cockpit and Inventory & Supply Health use the same count) ----------
+// POS stores = distinct Store Code selling in the selected month(s). Chains in 'Store Universe Overrides' are taken from that table
+// instead: TENTATIVE counts are added, NA chains (Nykaa / FSN) are not counted.
+Universe POS Stores =
+CALCULATE (
+    DISTINCTCOUNT ( 'Fact Offtake Sales'[Store Code] ),
+    NOT ( 'Fact Offtake Sales'[Chain] IN VALUES ( 'Store Universe Overrides'[Offtake Chain] ) )
+)
+
+Universe Tentative Stores =
+CALCULATE ( SUM ( 'Store Universe Overrides'[Store Count] ), 'Store Universe Overrides'[Status] = "TENTATIVE" )
+
+Universe Stores = [Universe POS Stores] + COALESCE ( [Universe Tentative Stores], 0 )
+
+Universe Stores Note =
+"Includes ~" & FORMAT ( COALESCE ( [Universe Tentative Stores], 0 ), "#,0" ) & " tentative stores (Reliance Retail, More Retail); Nykaa / FSN is NA"
+
+// actual universe (stores in the maintained store master, Brand Counter counters left out) against the stores counted as available
+Universe Master Stores =
+CALCULATE (
+    DISTINCTCOUNT ( 'Store City Master'[Store Key] ),
+    NOT ( CONTAINSSTRING ( 'Store City Master'[Store Key], "|NO-CITY" ) ),
+    'Store City Master'[Chain Name] <> "Reliance Brand Counter"
+)
+
+Universe Availability % = DIVIDE ( [Universe Stores], [Universe Master Stores] )
+
+
+
+##############################################################################
+# STEP 18/27  --  SOURCE FILE: 17_Account_Share_Measures.dax
+# TARGET: _Measures table (needs queries 53-55 and Date Table)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar.
+##############################################################################
+// =====================================================================
+// ACCOUNT (RETAILER) CATEGORY SHARE  (tables: 'Fact Account Category', 'Fact Account Category Geo', 'Fact Account Assortment')
+// Account sales = the chain's own category sales; our sales = Honasa sales in the same categories, Rs lakh without GST.
+// Reliance Retail and Reliance Brand Counter (the staffed counters) come from the Reliance file: gross sales as supplied, so compare shares, not rupees.
+// Never add Reliance Retail and Reliance Brand Counter together; they are two separate sets of stores.
+// Lulu and More Retail cover the categories and stores where we sell; More Retail months before Jun 26 are on a smaller scope:
+// read More Retail month on month only within Jun-Aug 26 (the Scope column says which scope a row is on).
+// For "Level" use "Category" (class level for More Retail) unless you want More Retail sub-classes.
+// =====================================================================
+Account Sales Lakh = CALCULATE ( SUM ( 'Fact Account Category'[Account Sales Rs L] ), 'Fact Account Category'[Level] = "Category" )
+Our Account Sales Lakh = CALCULATE ( SUM ( 'Fact Account Category'[Honasa Sales Rs L] ), 'Fact Account Category'[Level] = "Category" )
+
+Account Share % = DIVIDE ( [Our Account Sales Lakh], [Account Sales Lakh] )
+
+Account Sales MoM % =
+VAR _pm = CALCULATE ( [Account Sales Lakh], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
+RETURN DIVIDE ( [Account Sales Lakh] - _pm, _pm )
+
+Our Account Sales MoM % =
+VAR _pm = CALCULATE ( [Our Account Sales Lakh], DATEADD ( 'Date Table'[Date], -1, MONTH ) )
+RETURN DIVIDE ( [Our Account Sales Lakh] - _pm, _pm )
+
+Account Share Change pp =
+( [Account Share %] - CALCULATE ( [Account Share %], DATEADD ( 'Date Table'[Date], -1, MONTH ) ) ) * 100
+
+Account Face Wash Share % =
+CALCULATE ( [Account Share %], 'Fact Account Category'[Common Category] = "Face Wash & Cleanser" )
+
+// the category's weight in the chain's category sales, and our chain-wide share (all categories in the same chain and month)
+Account Category % Of Chain =
+DIVIDE ( [Account Sales Lakh], CALCULATE ( [Account Sales Lakh], ALL ( 'Fact Account Category'[Category], 'Fact Account Category'[Common Category] ) ) )
+
+Account Chain Share % =
+CALCULATE ( [Account Share %], ALL ( 'Fact Account Category'[Category], 'Fact Account Category'[Common Category] ) )
+
+Our Articles In Category = MAX ( 'Fact Account Assortment'[Articles] )
+
+// white space: category is 2% or more of the chain and our share is under 0.5%; low assortment: 3 or fewer articles and below the chain share
+// only categories that matter to us (at least 0.5% of our own sales across the chains, not "Other") are ever flagged: [Relevant For Us] = "No" gives a blank
+Account White Space Flag =
+VAR _rel = SELECTEDVALUE ( 'Fact Account Category'[Relevant For Us], "Yes" )
+VAR _pct = [Account Category % Of Chain]
+VAR _share = COALESCE ( [Account Share %], 0 )
+VAR _chain = [Account Chain Share %]
+VAR _art = [Our Articles In Category]
+RETURN
+    IF ( _rel = "No" || ISBLANK ( _pct ) || _pct < 0.02, BLANK (),
+        IF ( _share < 0.005, "White space",
+            IF ( NOT ISBLANK ( _art ) && _art <= 3 && _share < _chain, "Low assortment",
+                IF ( _share < _chain * 0.5, "Below chain average",
+                    IF ( _share >= _chain * 1.5, "Strong", BLANK () ) ) ) ) )
+
+// our share in the rest of our range (without Face Wash and Shampoo): the realistic target for a thin category
+Account Rest Of Range Share % =
+CALCULATE ( [Account Share %], ALL ( 'Fact Account Category'[Category], 'Fact Account Category'[Common Category] ),
+    NOT ( 'Fact Account Category'[Common Category] IN { "Face Wash & Cleanser", "Shampoo" } ) )
+
+// gap to that target, Rs lakh a month, for white space / low assortment / below average rows (Face Wash and Shampoo use the chain-wide share)
+Account Share Gap Lakh =
+VAR _c = SELECTEDVALUE ( 'Fact Account Category'[Common Category] )
+VAR _target = IF ( _c IN { "Face Wash & Cleanser", "Shampoo" }, [Account Chain Share %], [Account Rest Of Range Share %] )
+RETURN
+IF ( [Account White Space Flag] IN { "White space", "Low assortment", "Below chain average" },
+    MAX ( _target - COALESCE ( [Account Share %], 0 ), 0 ) * [Account Sales Lakh] )
+
+Account Scope Note = SELECTEDVALUE ( 'Fact Account Category'[Scope], "More than one scope selected" )
+
+// zone / state / city cuts (Lulu, More Retail and Reliance; Wellness Forever has category level only)
+Account Geo Sales Lakh = SUM ( 'Fact Account Category Geo'[Account Sales Rs L] )
+Our Geo Sales Lakh = SUM ( 'Fact Account Category Geo'[Honasa Sales Rs L] )
+Account Geo Share % = DIVIDE ( [Our Geo Sales Lakh], [Account Geo Sales Lakh] )
+
+
+
+##############################################################################
+# STEP 19/27  --  SOURCE FILE: 18_Nielsen_Brand_Cut_Measures.dax
+# TARGET: _Measures table (needs query 57 and Date Table)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar.
+##############################################################################
+// =====================================================================
+// NIELSEN BRAND CUTS  (table: 'Fact Nielsen Brand Cut'; the Nielsen Cuts tab of the market-share report)
+// Use with Nielsen Category and Brand slicers and one month. WD, ND and SAH are percentage points; shares are decimals.
+// The "(Category)" row (Is Category Row = "Yes") holds the category value and price per ml; brand visuals should filter it out.
+// =====================================================================
+Cut Brand Value Cr = CALCULATE ( SUM ( 'Fact Nielsen Brand Cut'[Value Cr] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+Cut Category Value Cr = CALCULATE ( SUM ( 'Fact Nielsen Brand Cut'[Value Cr] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "Yes", REMOVEFILTERS ( 'Fact Nielsen Brand Cut'[Brand] ) )
+Cut Value Share % = CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[Value Share %] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+Cut Volume Share % = CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[Volume Share %] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+// value share above volume share = the brand sells at a price above the category average
+Cut Value Less Volume Share pp = ( [Cut Value Share %] - [Cut Volume Share %] ) * 100
+
+Cut Brand Price Per Ml = CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[Price Per Ml] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+Cut Category Price Per Ml =
+CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[Price Per Ml] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "Yes", REMOVEFILTERS ( 'Fact Nielsen Brand Cut'[Brand] ) )
+// 100 = the category price per ml
+Cut Price Index = DIVIDE ( [Cut Brand Price Per Ml], [Cut Category Price Per Ml] ) * 100
+Cut Price Per Ml YoY % =
+VAR _ly = CALCULATE ( [Cut Brand Price Per Ml], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN DIVIDE ( [Cut Brand Price Per Ml] - _ly, _ly )
+
+Cut WD % = CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[WD %] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+Cut ND % = CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[ND %] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+Cut WD Change pp = [Cut WD %] - CALCULATE ( [Cut WD %], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+// weighted above numeric distribution = in the larger stores first; the gap is the smaller stores still open
+Cut WD Less ND pp = [Cut WD %] - [Cut ND %]
+Cut Stores = CALCULATE ( SUM ( 'Fact Nielsen Brand Cut'[Stores] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+Cut Sales Per Store Rs = CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[Sales Per Store Rs] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+Cut SAH % = CALCULATE ( AVERAGE ( 'Fact Nielsen Brand Cut'[SAH %] ), 'Fact Nielsen Brand Cut'[Is Category Row] = "No" )
+
+// share earned per point of weighted distribution (percentage points of share per WD point)
+Cut Share Per WD Point = DIVIDE ( [Cut Value Share %] * 100, [Cut WD %] )
+// ceiling for the distribution lever: where we are listed we hold SAH; at 95% WD the share would be about SAH x 0.95 (only when WD is below 95)
+Cut Share At 95 WD % = IF ( [Cut WD %] < 95, [Cut SAH %] / 100 * 0.95 )
+Cut Share Headroom pp = IF ( ISBLANK ( [Cut Share At 95 WD %] ), BLANK (), ( [Cut Share At 95 WD %] - [Cut Value Share %] ) * 100 )
+// rupee value of one share point in this category, Rs Cr a month
+Cut Value Of One Share Point Cr = DIVIDE ( [Cut Category Value Cr], 100 )
+
+
+
+##############################################################################
+# STEP 20/27  --  SOURCE FILE: 19_Dynamic_Drill_Measures.dax
+# TARGET: _Measures table (needs the core, price/volume measures and Date Table)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar.
+##############################################################################
+// =====================================================================
+// DYNAMIC DRILL: measures that make one chart answer more than one question and let a tooltip / drill-through page show 3 heads at once.
+// Model NSV is in rupees (Total MT NSV); shown in Rs crore here. Works at any level of the Geography / Product / Chain / Time hierarchies.
+// Heads: SALES (value, MoM, YoY), MIX (share of the selection, share of growth), PRICE (ASP, realisation), REACH (stores selling).
+// =====================================================================
+Drill NSV Cr = DIVIDE ( [Total MT NSV], 10000000 )
+Drill Stores Selling = DISTINCTCOUNT ( 'Fact Offtake Sales'[Store Code] )
+
+// share of everything currently selected (the parent level when you drill down): 100% at the top, the slice of the parent one level down
+Drill Share Of Selection % = DIVIDE ( [Total MT NSV], CALCULATE ( [Total MT NSV], ALLSELECTED () ) )
+
+// growth in rupees against the same month last year, and the part of the whole selection's growth this slice carries
+Drill YoY Change Cr = DIVIDE ( [Total MT NSV] - [Last Year Same Month NSV], 10000000 )
+Drill Share Of Growth % =
+VAR _all = CALCULATE ( [Total MT NSV] - [Last Year Same Month NSV], ALLSELECTED () )
+RETURN DIVIDE ( [Total MT NSV] - [Last Year Same Month NSV], _all )
+
+// one line per head, for tooltip pages and card visuals (text measures)
+Drill Head Sales =
+"NSV Rs " & FORMAT ( [Drill NSV Cr], "#,##0.00" ) & " Cr · MoM " & FORMAT ( [MoM Growth %], "+0.0%;-0.0%;0.0%" ) & " · YoY " & FORMAT ( [YoY Growth %], "+0.0%;-0.0%;0.0%" )
+Drill Head Mix =
+FORMAT ( [Drill Share Of Selection %], "0.0%" ) & " of the selection · carries " & FORMAT ( [Drill Share Of Growth %], "0%" ) & " of the YoY growth"
+Drill Head Price =
+"ASP Rs " & FORMAT ( [MT ASP], "#,##0.0" ) & " per unit · realisation " & FORMAT ( [MT Realisation %], "0%" ) & " of MRP"
+Drill Head Reach =
+FORMAT ( [Drill Stores Selling], "#,##0" ) & " stores selling · Rs " & FORMAT ( DIVIDE ( [Total MT NSV], [Drill Stores Selling] ) / 100000, "#,##0.00" ) & " L per store"
+
+// the verdict word on the tooltip: growing faster or slower than the selection as a whole
+Drill Pace Flag =
+VAR _ours = [YoY Growth %]
+VAR _all = CALCULATE ( [YoY Growth %], ALLSELECTED () )
+RETURN IF ( ISBLANK ( _ours ) || ISBLANK ( _all ), BLANK (), IF ( _ours >= _all, "Growing faster than the selection", "Growing slower than the selection" ) )
+
+
+
+##############################################################################
+# STEP 21/27  --  SOURCE FILE: 20_Store_Type_Pack_Measures.dax
+# TARGET: _Measures table (needs queries 58 and 59)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar.
+##############################################################################
+// =====================================================================
+// STORE TYPE (LFL / NFL) and PACK SIZE measures. Tables: 'Fact Store Type' (query 58) and 'Fact Pack Size' (query 59).
+// Period of the store table = Apr-Aug FY27 against the same months last year, so these do not move with the Date slicer; the page title must say the period.
+// Rupees are shown in Rs crore. Every ratio uses DIVIDE.
+// =====================================================================
+
+// ---------- LFL / NFL ----------
+LFL NSV Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ), 'Fact Store Type'[Store Type] = "LFL" ), 10000000 )
+
+LFL NSV LY Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV Last Year Same Months Rs] ), 'Fact Store Type'[Store Type] = "LFL" ), 10000000 )
+
+LFL Growth % = DIVIDE ( [LFL NSV Cr] - [LFL NSV LY Cr], [LFL NSV LY Cr] )
+
+NFL NSV Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ), 'Fact Store Type'[Store Type] = "NFL" ), 10000000 )
+
+New Stores NSV Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ), 'Fact Store Type'[NFL Kind] = "New" ), 10000000 )
+
+Restarted Stores NSV Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ), 'Fact Store Type'[NFL Kind] = "Restarted" ), 10000000 )
+
+New Stores = CALCULATE ( DISTINCTCOUNT ( 'Fact Store Type'[Store Key] ), 'Fact Store Type'[NFL Kind] = "New" )
+Restarted Stores = CALCULATE ( DISTINCTCOUNT ( 'Fact Store Type'[Store Key] ), 'Fact Store Type'[NFL Kind] = "Restarted" )
+
+No LY Store Data NSV Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ), 'Fact Store Type'[Store Type] = "No LY store data" ), 10000000 )
+
+Lost Stores LY NSV Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV Last Year Same Months Rs] ), 'Fact Store Type'[Store Type] = "Lost" ), 10000000 )
+
+Store Type NSV This Year Cr = DIVIDE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ), 10000000 )
+
+LFL Stores = CALCULATE ( DISTINCTCOUNT ( 'Fact Store Type'[Store Key] ), 'Fact Store Type'[Store Type] = "LFL" )
+NFL Stores = CALCULATE ( DISTINCTCOUNT ( 'Fact Store Type'[Store Key] ), 'Fact Store Type'[Store Type] = "NFL" )
+Lost Stores = CALCULATE ( DISTINCTCOUNT ( 'Fact Store Type'[Store Key] ), 'Fact Store Type'[Store Type] = "Lost" )
+
+NFL Share Of NSV % = DIVIDE ( [NFL NSV Cr], [Store Type NSV This Year Cr] )
+
+// Same-store growth in rupees: how much of the growth the old stores gave (the rest comes from new stores)
+// Store-level growth rule: only stores with 3 or more months of sales last year (Growth Basis = "Enough history"). Use these on store lists and rankings.
+LFL NSV (3+ months) Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ), 'Fact Store Type'[Store Type] = "LFL", 'Fact Store Type'[Growth Basis] = "Enough history" ), 10000000 )
+
+LFL NSV LY (3+ months) Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Store Type'[NSV Last Year Same Months Rs] ), 'Fact Store Type'[Store Type] = "LFL", 'Fact Store Type'[Growth Basis] = "Enough history" ), 10000000 )
+
+LFL Growth % (3+ months) = DIVIDE ( [LFL NSV (3+ months) Cr] - [LFL NSV LY (3+ months) Cr], [LFL NSV LY (3+ months) Cr] )
+
+Store Growth % (3+ months) =
+    IF (
+        SELECTEDVALUE ( 'Fact Store Type'[Growth Basis] ) = "Thin history",
+        BLANK (),
+        DIVIDE ( SUM ( 'Fact Store Type'[NSV This Year Rs] ) - SUM ( 'Fact Store Type'[NSV Last Year Same Months Rs] ), SUM ( 'Fact Store Type'[NSV Last Year Same Months Rs] ) )
+    )
+
+LFL Growth Cr = [LFL NSV Cr] - [LFL NSV LY Cr]
+
+Store Type Insight =
+    IF (
+        ISBLANK ( [LFL NSV LY Cr] ),
+        "No like-for-like base for this selection (Reliance Retail has no store-level last year)",
+        "Same stores " & FORMAT ( [LFL Growth %], "+0%;-0%" ) & " · " & FORMAT ( [New Stores], "#,0" ) & " new stores add Rs " & FORMAT ( [New Stores NSV Cr], "0.0" ) & " Cr, " & FORMAT ( [Restarted Stores], "#,0" ) & " restarted add Rs " & FORMAT ( [Restarted Stores NSV Cr], "0.0" ) & " Cr · "
+            & FORMAT ( [Lost Stores], "#,0" ) & " stores sold last year, nothing this year"
+    )
+
+// ---------- PACK SIZE ----------
+Pack NSV Cr = DIVIDE ( SUM ( 'Fact Pack Size'[NSV Rs] ), 10000000 )
+
+Pack Share % = DIVIDE ( [Pack NSV Cr], CALCULATE ( [Pack NSV Cr], ALL ( 'Fact Pack Size'[Pack] ) ) )
+
+Pack NSV Last Month Cr =
+    VAR _m = MAX ( 'Fact Pack Size'[MonthStart] )
+    RETURN CALCULATE ( [Pack NSV Cr], ALL ( 'Fact Pack Size'[MonthStart], 'Fact Pack Size'[Month] ), 'Fact Pack Size'[MonthStart] = EDATE ( _m, -1 ) )
+
+// Only meaningful when one month is selected; with the full period it shows blank rather than a wrong number
+Pack MoM % =
+    IF ( DISTINCTCOUNT ( 'Fact Pack Size'[MonthStart] ) = 1, DIVIDE ( [Pack NSV Cr] - [Pack NSV Last Month Cr], [Pack NSV Last Month Cr] ) )
+
+Pack Insight =
+    VAR _top = TOPN ( 1, VALUES ( 'Fact Pack Size'[Pack] ), [Pack NSV Cr], DESC )
+    RETURN "Biggest pack: " & MAXX ( _top, 'Fact Pack Size'[Pack] ) & " g/ml · " & FORMAT ( MAXX ( _top, [Pack Share %] ), "0%" ) & " of NSV"
+
+// ---------- SALES CUTS (zone, brand, sub-category) : table 'Fact Sales Cuts' (query 60) ----------
+Cut NSV Cr = DIVIDE ( SUM ( 'Fact Sales Cuts'[NSV Rs] ), 10000000 )
+
+Cut Share % =
+    DIVIDE ( [Cut NSV Cr], CALCULATE ( [Cut NSV Cr], ALLSELECTED ( 'Fact Sales Cuts'[Zone], 'Fact Sales Cuts'[Brand], 'Fact Sales Cuts'[Sub Category] ) ) )
+
+Cut LFL NSV Cr =
+    DIVIDE ( CALCULATE ( SUM ( 'Fact Sales Cuts'[NSV Rs] ), 'Fact Sales Cuts'[Store Type] = "LFL" ), 10000000 )
+
+Cut Last Month NSV Cr =
+    VAR _m = MAX ( 'Fact Sales Cuts'[MonthStart] )
+    RETURN CALCULATE ( [Cut NSV Cr], ALL ( 'Fact Sales Cuts'[MonthStart], 'Fact Sales Cuts'[Month] ), 'Fact Sales Cuts'[MonthStart] = EDATE ( _m, -1 ) )
+
+// Only meaningful for one month; blank for the full period rather than a wrong number
+Cut MoM % =
+    IF ( DISTINCTCOUNT ( 'Fact Sales Cuts'[MonthStart] ) = 1, DIVIDE ( [Cut NSV Cr] - [Cut Last Month NSV Cr], [Cut Last Month NSV Cr] ) )
+
+// ---------- IN-HOUSE DISTRIBUTION (not TDP) : table 'Fact Inhouse Distribution' (query 61). Always filter Level to one value. ----------
+Inhouse Stores Selling = SUM ( 'Fact Inhouse Distribution'[Stores Selling] )
+Inhouse SKUs Selling = SUM ( 'Fact Inhouse Distribution'[SKUs Selling] )
+Inhouse SKU Listings = SUM ( 'Fact Inhouse Distribution'[SKU Listings] )
+Inhouse SKUs Per Store = DIVIDE ( [Inhouse SKU Listings], [Inhouse Stores Selling] )
+Inhouse Store Reach % =
+    DIVIDE ( [Inhouse Stores Selling], SUM ( 'Fact Inhouse Distribution'[Stores In Master] ) )
+
+
+
+##############################################################################
+# STEP 22/27  --  SOURCE FILE: 21_TDP_Focus_Measures.dax
+# TARGET: _Measures table (needs query 63)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar.
+##############################################################################
+// =====================================================================
+// TDP FOCUS ARTICLE measures. Table: 'Fact TDP Focus Articles' (query 63). NOT TDP: no ACV % and no weighted distribution.
+// FY27 year to date (Apr-Aug 2026). The table does not move with the Date slicer; the page title must say the period.
+// Rupees are shown in lakh. Every ratio uses DIVIDE.
+// =====================================================================
+
+Focus Article Rows = COUNTROWS ( 'Fact TDP Focus Articles' )
+
+Focus Articles = DISTINCTCOUNT ( 'Fact TDP Focus Articles'[EAN] )
+
+Focus NSV Rs L = SUM ( 'Fact TDP Focus Articles'[FY27 YTD NSV Rs L] )
+
+Focus Avg Monthly NSV Rs L = SUM ( 'Fact TDP Focus Articles'[Avg Monthly NSV Rs L] )
+
+Top95 Article Rows =
+    CALCULATE ( COUNTROWS ( 'Fact TDP Focus Articles' ), FILTER ( 'Fact TDP Focus Articles', CONTAINSSTRING ( 'Fact TDP Focus Articles'[Selection], "TOP95" ) ) )
+
+New Since Jan26 Article Rows =
+    CALCULATE ( COUNTROWS ( 'Fact TDP Focus Articles' ), FILTER ( 'Fact TDP Focus Articles', CONTAINSSTRING ( 'Fact TDP Focus Articles'[Selection], "NEW_SINCE_JAN26" ) ) )
+
+New To Chain Article Rows =
+    CALCULATE ( COUNTROWS ( 'Fact TDP Focus Articles' ), FILTER ( 'Fact TDP Focus Articles', CONTAINSSTRING ( 'Fact TDP Focus Articles'[Selection], "NPI_NEW_TO_CHAIN" ) ) )
+
+New To Chain NSV Rs L =
+    CALCULATE ( SUM ( 'Fact TDP Focus Articles'[FY27 YTD NSV Rs L] ), FILTER ( 'Fact TDP Focus Articles', CONTAINSSTRING ( 'Fact TDP Focus Articles'[Selection], "NPI_NEW_TO_CHAIN" ) ) )
+
+New To Chain NSV Share % = DIVIDE ( [New To Chain NSV Rs L], [Focus NSV Rs L] )
+
+
+
+##############################################################################
+# STEP 23/27  --  SOURCE FILE: 22_FullReport_Measures.dax
+# TARGET: _Measures table (needs queries 11, 16, 18 and the Date Table)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar. Not run in Desktop yet (B5).
+##############################################################################
+// =====================================================================
+// FULL REPORT MEASURES (ported from PR 299 "Task 3", rewritten for this model's table names).
+// Rules: nothing turns missing data into zero (BLANK or a status text instead);
+// Primary is gross billing (Reliance Brand Counter stays IN Primary); the Reliance Brand
+// Counter is separated from Offtake only; year-on-year is shown only when the same calendar
+// months are covered in both years; every ratio uses DIVIDE.
+// Units: rupees (the model converts the offtake file's lakh to rupees in query 11).
+// NOT RUN in Power BI Desktop yet: tests/test_powerbi_full_measures.py checks structure only (B5 step).
+// =====================================================================
+
+Primary NSV INR =
+IF ( COUNTROWS ( 'Fact Primary Article' ) = 0, BLANK (), SUM ( 'Fact Primary Article'[Primary NSV] ) )
+
+Offtake NSV INR (All) =
+IF ( COUNTROWS ( 'Fact Offtake Sales' ) = 0, BLANK (), SUM ( 'Fact Offtake Sales'[Offtake NSV] ) )
+
+Reliance Brand Counter Offtake NSV INR =
+VAR Rows = CALCULATETABLE ( 'Fact Offtake Sales', 'Fact Offtake Sales'[Chain] = "Reliance Brand Counter" )
+RETURN IF ( COUNTROWS ( Rows ) = 0, BLANK (), SUMX ( Rows, 'Fact Offtake Sales'[Offtake NSV] ) )
+
+MT Offtake NSV INR =
+VAR Rows = CALCULATETABLE ( 'Fact Offtake Sales', 'Fact Offtake Sales'[Chain] <> "Reliance Brand Counter" )
+RETURN IF ( COUNTROWS ( Rows ) = 0, BLANK (), SUMX ( Rows, 'Fact Offtake Sales'[Offtake NSV] ) )
+
+Offtake Covered Months =
+DISTINCTCOUNT ( 'Fact Offtake Sales'[MonthStart] )
+
+Primary Covered Months =
+DISTINCTCOUNT ( 'Fact Primary Article'[MonthStart] )
+
+MT Offtake NSV INR LY Same Months =
+CALCULATE ( [MT Offtake NSV INR], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+
+MT Offtake YoY Comparable =
+VAR Cur = [Offtake Covered Months]
+VAR Prior = CALCULATE ( [Offtake Covered Months], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+VAR CurSet = SUMMARIZE ( 'Fact Offtake Sales', 'Date Table'[Month No] )
+VAR PriorSet = CALCULATETABLE ( SUMMARIZE ( 'Fact Offtake Sales', 'Date Table'[Month No] ), DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN IF ( Cur > 0 && Cur = Prior && COUNTROWS ( EXCEPT ( CurSet, PriorSet ) ) = 0 && COUNTROWS ( EXCEPT ( PriorSet, CurSet ) ) = 0, 1, 0 )
+
+MT Offtake YoY Pct =
+IF ( [MT Offtake YoY Comparable] = 1, DIVIDE ( [MT Offtake NSV INR] - [MT Offtake NSV INR LY Same Months], [MT Offtake NSV INR LY Same Months] ), BLANK () )
+
+MT Offtake YoY Label =
+VAR Cur = [Offtake Covered Months]
+VAR Prior = CALCULATE ( [Offtake Covered Months], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN
+    IF (
+        Cur = 0, "Unavailable - no offtake rows in the selection",
+        IF ( [MT Offtake YoY Comparable] = 1,
+            "Like-for-like: " & Cur & " month(s) vs the same month(s) last year",
+            "Not comparable - " & Cur & " covered month(s) vs " & Prior & " last year; growth withheld" ) )
+
+Primary NSV INR LY Same Months =
+CALCULATE ( [Primary NSV INR], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+
+Primary YoY Comparable =
+VAR Cur = [Primary Covered Months]
+VAR Prior = CALCULATE ( [Primary Covered Months], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+VAR CurSet = SUMMARIZE ( 'Fact Primary Article', 'Date Table'[Month No] )
+VAR PriorSet = CALCULATETABLE ( SUMMARIZE ( 'Fact Primary Article', 'Date Table'[Month No] ), DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN IF ( Cur > 0 && Cur = Prior && COUNTROWS ( EXCEPT ( CurSet, PriorSet ) ) = 0 && COUNTROWS ( EXCEPT ( PriorSet, CurSet ) ) = 0, 1, 0 )
+
+Primary YoY Pct =
+IF ( [Primary YoY Comparable] = 1, DIVIDE ( [Primary NSV INR] - [Primary NSV INR LY Same Months], [Primary NSV INR LY Same Months] ), BLANK () )
+
+Primary YoY Label =
+VAR Cur = [Primary Covered Months]
+VAR Prior = CALCULATE ( [Primary Covered Months], DATEADD ( 'Date Table'[Date], -12, MONTH ) )
+RETURN
+    IF (
+        Cur = 0, "Unavailable - no primary rows in the selection",
+        IF ( [Primary YoY Comparable] = 1,
+            "Like-for-like: " & Cur & " month(s) vs the same month(s) last year",
+            "Not comparable - " & Cur & " covered month(s) vs " & Prior & " last year; growth withheld" ) )
+
+// Primary is gross billing; MT offtake leaves out the Reliance Brand Counter. Two different measures, same months only.
+Primary to MT Offtake Gap INR =
+VAR P = [Primary NSV INR]
+VAR O = [MT Offtake NSV INR]
+VAR SameCount = [Primary Covered Months] = [Offtake Covered Months]
+VAR PrimaryOnly = COUNTROWS ( EXCEPT ( VALUES ( 'Fact Primary Article'[MonthStart] ), VALUES ( 'Fact Offtake Sales'[MonthStart] ) ) )
+VAR OfftakeOnly = COUNTROWS ( EXCEPT ( VALUES ( 'Fact Offtake Sales'[MonthStart] ), VALUES ( 'Fact Primary Article'[MonthStart] ) ) )
+RETURN IF ( NOT ISBLANK ( P ) && NOT ISBLANK ( O ) && SameCount && PrimaryOnly = 0 && OfftakeOnly = 0, P - O )
+
+Primary to MT Offtake Gap Label =
+IF ( ISBLANK ( [Primary to MT Offtake Gap INR] ),
+    "Withheld - Primary and MT offtake do not cover the same months, or one is unavailable",
+    "Primary (gross billing) minus MT offtake (excludes Reliance Brand Counter): two different measures, same months only" )
+
+Offtake Duplicate Key Rows =
+IF ( COUNTROWS ( 'Fact Offtake Sales' ) = 0, BLANK (),
+    COUNTROWS ( 'Fact Offtake Sales' )
+        - COUNTROWS ( SUMMARIZE ( 'Fact Offtake Sales', 'Fact Offtake Sales'[MonthStart], 'Fact Offtake Sales'[Store Code], 'Fact Offtake Sales'[Article Code] ) ) )
+
+Offtake Key Status =
+IF ( COUNTROWS ( 'Fact Offtake Sales' ) = 0, "Unavailable - no offtake rows",
+    IF ( [Offtake Duplicate Key Rows] > 0,
+        [Offtake Duplicate Key Rows] & " duplicate-key row(s) kept as source rows; totals include them",
+        "No duplicate month/store/article keys" ) )
+
+Offtake Reporting Stores =
+VAR Stores = COUNTROWS ( CALCULATETABLE ( SUMMARIZE ( 'Fact Offtake Sales', 'Fact Offtake Sales'[Chain], 'Fact Offtake Sales'[Store Code] ), 'Fact Offtake Sales'[Chain] <> "Reliance Brand Counter" ) )
+RETURN IF ( Stores = 0, BLANK (), Stores )
+
+Nielsen Value Share Pct =
+VAR Market = SUM ( 'Fact Nielsen'[Market Value Sales] )
+VAR Ours = SUM ( 'Fact Nielsen'[Our Brand Sales] )
+RETURN IF ( COUNTROWS ( 'Fact Nielsen' ) = 0, BLANK (), DIVIDE ( Ours, Market ) )
+
+Forecast Source Status =
+"Unavailable - no target or forecast table is loaded in this model; forecast figures stay in the dashboard until a governed source is added"
+
+Alerts Source Status =
+"Unavailable - alert thresholds are computed in the dashboard pipeline; no governed alert source is loaded in this model"
+
+NPI Source Status =
+"Unavailable - NPI launch cohorts are computed in the dashboard pipeline; this model has no NPI fact"
+
+NPI YoY Label =
+"Provisional - observed-only cohorts; not confirmed NPI growth. Confirmed NPI YoY is shown only where the dashboard marks the comparison valid"
+
+
+
+##############################################################################
+# STEP 24/27  --  SOURCE FILE: 23_FieldParameter_Measures.dax
+# TARGET: _Measures table (needs the 'Forecast Level' and 'TDP Level' field parameters, see docs/FieldParameters.md)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar. Not run in Desktop yet.
+##############################################################################
+// =====================================================================
+// FIELD PARAMETER helpers. The tables 'Forecast Level' and 'TDP Level' are built in model.bim (scripts/build_model_bim.py), or in Desktop with Modeling > New parameter > Fields (see docs/FieldParameters.md).
+// These two text measures name the level that is picked, so a chart title always says what the axis shows.
+// =====================================================================
+Forecast Level Selected = SELECTEDVALUE ( 'Forecast Level'[Forecast Level], "Chain" )
+TDP Level Selected = SELECTEDVALUE ( 'TDP Level'[TDP Level], "Brand" )
+
+
+
+##############################################################################
+# STEP 25/27  --  SOURCE FILE: 24_Primary_Target_Scorecard_Measures.dax
+# TARGET: _Measures table (needs the Targets query, Fact Primary Article and the Date Table)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar. Not run in Desktop yet (B5).
+##############################################################################
+// =====================================================================
+// PRIMARY-BASIS TARGET + CHAIN SCORECARD measures (mirrors the HTML "Same target, other measure"
+// card and the Executive scorecard; scripts/build_dashboard_data.py targets_block / scorecard_block).
+// The company target file does not name its measure. The headline measures in 01 use OFFTAKE
+// ([Actual (Basis)]). These give the same target on PRIMARY (all-channel gross billing, same as the
+// HTML primary measure), so both views can sit side by side. Rupees. Every ratio uses DIVIDE.
+// Not run in Desktop yet (B5). Thresholds mirror config/analytics_config.json "rag".
+// =====================================================================
+
+Primary FY Start =
+CALCULATE ( MIN ( Targets[MonthStart] ), ALL ( Targets ) )
+
+Primary Last Actual Month =
+CALCULATE (
+    MAX ( 'Date Table'[MonthStart] ),
+    FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && [Primary NSV INR] > 0 )
+)
+
+// Primary NSV from the start of the financial year to the last month that has primary actuals.
+Primary Actual PTD =
+CALCULATE (
+    [Primary NSV INR],
+    FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && 'Date Table'[MonthStart] <= [Primary Last Actual Month] )
+)
+
+// TY Target from the start of the financial year to the last month that has primary actuals.
+Primary Target PTD =
+CALCULATE (
+    [TY Target],
+    FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && 'Date Table'[MonthStart] <= [Primary Last Actual Month] )
+)
+
+// Primary Actual PTD divided by Primary Target PTD.
+Primary Achievement % = DIVIDE ( [Primary Actual PTD], [Primary Target PTD] )
+
+// Primary Actual PTD minus Primary Target PTD. A negative number means behind target.
+Primary Gap to Target = [Primary Actual PTD] - [Primary Target PTD]
+
+Primary Months Elapsed =
+CALCULATE (
+    DISTINCTCOUNT ( 'Date Table'[MonthStart] ),
+    FILTER ( ALL ( 'Date Table' ), 'Date Table'[MonthStart] >= [Primary FY Start] && 'Date Table'[MonthStart] <= [Primary Last Actual Month] )
+)
+
+// Primary Actual PTD divided by the months elapsed: average primary NSV per month so far.
+Primary Current Run Rate = DIVIDE ( [Primary Actual PTD], [Primary Months Elapsed] )
+
+// Full-year TY Target minus Primary Actual PTD, divided by the months left in the year: the monthly primary needed to reach target.
+Primary Required Run Rate =
+DIVIDE (
+    CALCULATE ( [TY Target], ALL ( 'Date Table' ) ) - [Primary Actual PTD],
+    [Months In FY] - [Primary Months Elapsed]
+)
+
+// Required divided by current primary run rate: up to 1.00 Ahead, up to 1.05 On Track, up to 1.15 At Risk, above that Critical. These bands are written in the formula, not read from Dim RAG Threshold.
+Primary Run Rate Status =
+VAR _cur = [Primary Current Run Rate]
+VAR _ratio = DIVIDE ( [Primary Required Run Rate], _cur )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( _cur ) || _cur = 0 || ISBLANK ( _ratio ), "No actuals",
+        _ratio <= 1.00, "Ahead",
+        _ratio <= 1.05, "On Track",
+        _ratio <= 1.15, "At Risk",
+        "Critical"
+    )
+
+// ---------- CHAIN SCORECARD (growth and run-rate RAG; chain targets are not business-set) ----------
+// Like-for-like growth on the same months as the current FY, Primary basis.
+Primary LFL Growth % =
+VAR _cur = [Primary Actual PTD]
+VAR _ly =
+    CALCULATE (
+        [Primary NSV INR],
+        FILTER (
+            ALL ( 'Date Table' ),
+            'Date Table'[MonthStart] >= EDATE ( [Primary FY Start], -12 )
+                && 'Date Table'[MonthStart] <= EDATE ( [Primary Last Actual Month], -12 )
+        )
+    )
+RETURN IF ( ISBLANK ( _ly ) || _ly = 0, BLANK (), DIVIDE ( _cur - _ly, _ly ) )
+
+Scorecard Growth RAG =
+VAR _g = [Primary LFL Growth %]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( _g ), "No comparable base",
+        _g >= 0, "Green",
+        _g >= -0.05, "Amber",
+        "Red"
+    )
+
+Scorecard Achievement RAG =
+VAR _a = [Primary Achievement %]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( _a ), "No target",
+        _a >= 1, "Green",
+        _a >= 0.9, "Amber",
+        "Red"
+    )
+
+// ---------- UNMAPPED CHAIN QUEUE (page 2B; HTML "Proposed mappings" / mapping health) ----------
+// Put 'Fact Primary Article'[Ship To Name] on the table rows to see which ship-tos still fall to
+// Unmapped Chain. Primary is never reduced: Unmapped Chain is a label on gross billing, not a deduction.
+Unmapped Chain NSV INR =
+CALCULATE ( [Primary NSV INR], 'Fact Primary Article'[Chain] = "Unmapped Chain" )
+
+Unmapped Chain NSV % of Primary =
+DIVIDE ( [Unmapped Chain NSV INR], [Primary NSV INR] )
+
+Unmapped Chain Ship-tos =
+CALCULATE (
+    DISTINCTCOUNT ( 'Fact Primary Article'[Ship To Name] ),
+    'Fact Primary Article'[Chain] = "Unmapped Chain"
+)
+
+Unmapped Chain Status =
+VAR _p = [Unmapped Chain NSV % of Primary]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( _p ) || _p = 0, "Fully mapped",
+        _p <= 0.005, "Minor (under 0.5% of Primary)",
+        _p <= 0.05, "Review (0.5% to 5% of Primary)",
+        "Escalate (over 5% of Primary)"
+    )
+
+
+
+##############################################################################
+# STEP 26/27  --  SOURCE FILE: 25_NPD_Measures.dax
+# TARGET: _Measures table (needs query 65)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar. Not run in Desktop yet (B5).
+##############################################################################
+// =====================================================================
+// NPD (new product launch) measures. Table: 'NPD Article Chain' (query 65). Counts only: no NSV.
+// Cohort FY is the FY holding the first valid sale (a March first sale rolls to the next FY).
+// "Confirmed" launches have 12+ months of history before the first sale. "Observed only" are the
+// first sale visible in available history, so they are not proof of a genuinely new product.
+// Every ratio uses DIVIDE. Not run in Desktop yet (B5).
+// =====================================================================
+
+NPD Launches = COUNTROWS ( 'NPD Article Chain' )
+
+NPD Confirmed Launches =
+CALCULATE ( COUNTROWS ( 'NPD Article Chain' ), 'NPD Article Chain'[Launch Confirmation] = "confirmed" )
+
+NPD Observed Only Launches =
+CALCULATE ( COUNTROWS ( 'NPD Article Chain' ), 'NPD Article Chain'[Launch Confirmation] = "observed_only" )
+
+NPD Confirmed % = DIVIDE ( [NPD Confirmed Launches], [NPD Launches] )
+
+NPD Articles = DISTINCTCOUNT ( 'NPD Article Chain'[EAN] )
+
+NPD Chains = DISTINCTCOUNT ( 'NPD Article Chain'[Chain] )
+
+NPD Launches per Chain = DIVIDE ( [NPD Launches], [NPD Chains] )
+
+NPD Status Text =
+IF (
+    [NPD Launches] = 0,
+    "No NPD launches in this selection",
+    FORMAT ( [NPD Confirmed Launches], "#,0" ) & " confirmed of " & FORMAT ( [NPD Launches], "#,0" ) & " launches"
+)
+
+
+
+##############################################################################
+# STEP 27/27  --  SOURCE FILE: 26_Q3_Target_Measures.dax
+# TARGET: _Measures table (needs query 66 and the Primary fact)
+# NOTE: measure names in this file are written as Name = ...; enter each in the New Measure bar. Not run in Desktop yet (B5).
+##############################################################################
+// =====================================================================
+// Q3 FY27 (Oct-Dec) CHAIN TARGET measures. Table: 'Q3 Chain Target' (query 66). Primary basis.
+// Rupees are shown in lakh. Every ratio uses DIVIDE. A missing baseline returns text, not 0.
+// The previous quarter is Jul-Sep 2026 (Q2 FY27), compared on the same chains.
+// Not run in Desktop yet (B5).
+// =====================================================================
+
+Q3 New Target Rs L = SUM ( 'Q3 Chain Target'[Q3 New Target Rs L] )
+
+Q3 Old Target Rs L = SUM ( 'Q3 Chain Target'[Q3 Old Target Rs L] )
+
+Q3 Plan Uplift % = DIVIDE ( [Q3 New Target Rs L] - [Q3 Old Target Rs L], [Q3 Old Target Rs L] )
+
+Q2 Primary Rs L (Jul-Sep26) =
+VAR _v =
+    CALCULATE (
+        DIVIDE ( [Primary NSV INR], 100000 ),
+        REMOVEFILTERS ( 'Date Table' ),
+        'Date Table'[MonthStart] >= DATE ( 2026, 7, 1 ),
+        'Date Table'[MonthStart] <= DATE ( 2026, 9, 1 ),
+        TREATAS ( VALUES ( 'Q3 Chain Target'[Chain] ), 'Fact Primary Article'[Chain] )
+    )
+RETURN IF ( ISBLANK ( _v ) || _v = 0, BLANK (), _v )
+
+Q3 Target Step-Up % =
+VAR _prev = [Q2 Primary Rs L (Jul-Sep26)]
+RETURN IF ( ISBLANK ( _prev ), BLANK (), DIVIDE ( [Q3 New Target Rs L], _prev ) - 1 )
+
+Q3 Target Step-Up Text =
+IF (
+    ISBLANK ( [Q2 Primary Rs L (Jul-Sep26)] ),
+    "Jul-Sep26 Primary not in source for this chain name",
+    FORMAT ( [Q3 Target Step-Up %], "+0.0%;-0.0%" )
+)

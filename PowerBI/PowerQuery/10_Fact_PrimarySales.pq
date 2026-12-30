@@ -12,7 +12,7 @@
 // cover all current reporting needs.
 // =====================================================================
 let
-    Source = fnCombineFolder(pRootFolder & "\RawDataFolders\Primary_Weekly"),
+    Source = fnCombineFolder(pRootFolder & "\RawDataFolders\Primary_Weekly", null, {"Week Start Date", "Month", "FY Year", "Quarter", "Chain", "Account", "Zone", "State", "City", "Store Code", "Store Name", "Brand", "Category", "Sub-category", "Range", "Pack Size", "Article Code", "Article Description", "EAN Code", "Primary NSV", "Primary Qty", "MRP Sales", "Data Source Name"}),
 
     // enforce types on the standard columns
     Typed = Table.TransformColumnTypes(Source, {
@@ -55,10 +55,9 @@ let
     // MonthStart = first day of the month, used to relate to the Date table at month grain
     AddMonthStart = Table.AddColumn(Cleaned, "MonthStart",
         each Date.StartOfMonth([Week Start Date]), type date),
-
-    // FY Year is DERIVED from the month (MonthStart) with fnFYLabel -- never copied from
-    // the source file -- so it always matches 'Date Table'[FY Year]. Falls back to
-    // the source text only when the month itself is missing.
+    // FY Year is DERIVED from the month (MonthStart) with fnFYLabel (THE ONE FY RULE) -- never
+    // copied from the source file -- so it always matches 'Date Table'[FY Year] and FY28+
+    // appears on its own. Falls back to the source text only when the month itself is missing.
     FYNew = Table.AddColumn(AddMonthStart, "FY Year New",
         each if [MonthStart] = null then [FY Year] else fnFYLabel([MonthStart]), type text),
     FYDropOld = Table.RemoveColumns(FYNew, {"FY Year"}),

@@ -301,9 +301,16 @@ class TestEvidenceBuilding:
         assert g.coverage.complete is True
         assert len(g.source_paths) > 0
 
-    def test_primary_q2_fy27_provisional_or_blocked(self, dash):
+    def test_primary_q2_fy27_confirmed_only_with_all_months(self, dash):
+        """Q2 = Jul, Aug, Sep. With Sep'26 Primary loaded the quarter is complete and CONFIRMED;
+        it must never be CONFIRMED while a month is missing."""
         g = build_evidence("primary", "Q2", "FY27", dash)
-        assert g.status in (ConfidenceStatus.PROVISIONAL, ConfidenceStatus.BLOCKED)
+        months = [m[:3] for m in ((dash.get("detail_meta") or {}).get("fyx_primary", {}).get("FY27", {}).get("months_canon") or [])]
+        if all(m in months for m in ("Jul", "Aug", "Sep")):
+            assert g.status == ConfidenceStatus.CONFIRMED
+            assert g.value == 12353.46
+        else:
+            assert g.status in (ConfidenceStatus.PROVISIONAL, ConfidenceStatus.BLOCKED)
 
     def test_primary_fy25_correctly_blocked_no_source(self, dash):
         """Primary billing for FY25 does not exist in this repo's source data
@@ -320,7 +327,7 @@ class TestEvidenceBuilding:
 
     def test_primary_fy26_preagg(self, dash):
         g = build_evidence("primary", "FY", "FY26", dash)
-        assert g.value == 32900.36
+        assert g.value == 30684.99      # MT basis (CB-01 Decision 3, 2026-10-08); all-channel 32,900.36 is primary.fy26_all_channel
         assert g.status in (ConfidenceStatus.CONFIRMED, ConfidenceStatus.HIGH_CONFIDENCE)
 
     def test_offtake_q1_fy27(self, dash):
@@ -411,7 +418,8 @@ class TestPipelineIsolation:
         # three-measures table -- Primary starts FY26). Asserting its
         # absence is the honest invariant, not asserting a fabricated value.
         assert "nsv_fy25" not in dash["primary"]
-        assert dash["primary"]["nsv_fy26"] == 32900.36
+        assert dash["primary"]["nsv_fy26"] == 30684.99      # MT basis; the all-channel 32,900.36 stays in fy26_all_channel
+        assert dash["primary"]["fy26_all_channel"]["nsv_fy26"] == 32900.36
 
     def test_offtake_totals_unchanged(self, dash):
         # total_fy25 was never a valid key either (TD-05), for the same
@@ -419,7 +427,7 @@ class TestPipelineIsolation:
         # has an FY25 figure (offtake.secondary_total_fy25).
         assert "total_fy25" not in dash["offtake"]
         assert dash["offtake"]["total_fy26"] == 31119.87
-        assert dash["offtake"]["total_fy27"] == 19044.99
+        assert dash["offtake"]["total_fy27"] == 22297.78        # Apr-Sep-26 (Sep partial, 2026-10-16); Apr-Aug was 18971.69
 
     def test_bc_unchanged(self, dash):
         # TD-06: 943.68 was a stale snapshot -- reliance_bc.total legitimately
@@ -428,7 +436,7 @@ class TestPipelineIsolation:
         # The invariant this test actually protects -- the counter stays
         # excluded from overall offtake -- is unaffected by that growth.
         bc = dash.get("reliance_bc", {})
-        assert bc.get("total") == 7144.66
+        assert bc.get("total") == 7502.57   # 7144.66 to Aug-26 + Sep-26 counters 357.91
         assert bc.get("include_in_overall_offtake") is False
 
 
