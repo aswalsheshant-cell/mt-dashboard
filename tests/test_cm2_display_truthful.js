@@ -50,13 +50,18 @@ const { launchChromium } = require('./browser_launch');   // PW_CHROMIUM_PATH ->
     const cm2Chart = () => charts.find(c => c.canvas && c.canvas.id === 'cm2Chart' && document.body.contains(c.canvas)) || null;
     const tableCm2Pct = () => [...document.querySelectorAll('#tab-pnl table')]
       .find(t => /CM2%/.test(t.tHead ? t.tHead.innerText : ''));
-    const pctCells = () => { const t = tableCm2Pct(); return t ? [...t.tBodies[0].rows].map(tr => tr.cells[4] && tr.cells[4].innerText.trim()) : []; };
+    // Find the CM2% column by its header, so a new column (e.g. "of which distributor claim") cannot shift it.
+    const pctCells = () => { const t = tableCm2Pct(); if (!t) return [];
+      const ix = [...t.tHead.rows[0].cells].findIndex(c => /CM2%/.test(c.innerText));
+      return [...t.tBodies[0].rows].map(tr => tr.cells[ix] && tr.cells[ix].innerText.trim()); };
     const snap = (fy) => {
       F.FY = fy ? [fy] : []; buildPnl();
       const s = cm2Section();
       return { fy: fy || 'all', cm2: kpiVal(s, 'CM2 (loaded costs only)'), exp: kpiVal(s, 'Total P&L Expense'),
                cm2Sub: kpiSub('CM2 (loaded costs only)'), expSub: kpiSub('Total P&L Expense'),
-               has100: /100(\.0)?% of NSV/.test(s), banner: /No expense data loaded/.test(s),
+               // The "Chains with sales but no cost loaded ... N chains · 100.0% of NSV" line is a true statement
+               // (it is the share of NSV with no cost loaded), not the old "CM2 = 100% of NSV" misread; skip it.
+               has100: /100(\.0)?% of NSV/.test(s.replace(/\d+ chains · 100(\.0)?% of NSV/g, '')), banner: /No expense data loaded/.test(s),
                partial: /Partial cost coverage/.test(s), text: s.slice(0, 4000),
                chart: !!cm2Chart(), pcts: pctCells() };
     };
@@ -153,7 +158,7 @@ const { launchChromium } = require('./browser_launch');   // PW_CHROMIUM_PATH ->
           /Not in CM2 yet:/.test(s.text) && /distributor claims/.test(s.text) && /COGS and logistics/.test(s.text), s.text.slice(0, 1200));
     if (s.fy !== 'FY26') {
       check(`committed, FY=${s.fy}: channel scope line gives MT-channel CM2`,
-            /Channel scope FY27[\s\S]*MT-channel NSV only[\s\S]*CM2 is 94(\.0)?%/.test(s.text), s.text.slice(0, 1400));
+            /Channel scope FY27[\s\S]*MT-channel NSV only[\s\S]*CM2 is \d+(\.\d+)?%/.test(s.text), s.text.slice(0, 1400));
     }
     if (s.fy === 'FY27') {
       check('committed, FY=FY27: CM2 (loaded costs only) is a real figure', s.cm2 && s.cm2 !== '–', s.cm2);

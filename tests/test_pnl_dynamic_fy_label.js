@@ -31,7 +31,7 @@ const { launchChromium } = require('./browser_launch');   // PW_CHROMIUM_PATH ->
   // Structural check: the D.pnl defensive default must match pnl_block()'s
   // real return shape (by_chain, fy_tag), not the old, wrong (chains,
   // totals, blended) shape that would crash buildPnl()'s chains.filter().
-  const src = fs.readFileSync('/home/user/mt-dashboard/dashboard/index.html', 'utf8');
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'dashboard', 'index.html'), 'utf8');
   const defaultLineMatch = src.match(/D\.pnl\s*=\s*D\.pnl\s*\|\|\s*(\{[^;]*\});/);
   check('test_pnl_default_shape_uses_by_chain_not_chains',
     !!defaultLineMatch && /by_chain\s*:\s*\[\]/.test(defaultLineMatch[1]) && !/\bchains\s*:/.test(defaultLineMatch[1]),
