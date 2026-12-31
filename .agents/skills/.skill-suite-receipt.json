@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "suite_version": "1.6.0",
-  "installed_at": "2026-12-27T07:25:15Z",
+  "suite_version": "1.7.0",
+  "installed_at": "2026-12-31T00:52:34Z",
   "source": "/home/user/mt-dashboard/skill-suite",
   "target": "/home/user/mt-dashboard/.agents/skills",
   "target_key": "project-codex",
@@ -158,6 +158,21 @@
       "version": "1.0.0",
       "sha256": {
         "SKILL.md": "e12f2dea4cb6b95ede23efa0ef24a18616cfa5bb31f05d87af8c1cd8ff3ebddf"
+      }
+    },
+    "promo-price-economics": {
+      "version": "1.0.0",
+      "sha256": {
+        "SKILL.md": "6664077ee43c2c4af9e3fc2b12a268aa405bc7deda702b6d30ea810c4c93d765",
+        "references/is-it-real.md": "256463abaccc0a259456272131a7a3225a4e4715963da9774fa82e1e524fb081",
+        "references/pay-back-formulas.md": "dfbdeb088c4f4b12d6b7f356f2e2df9bbe0da65b9fe9c259e55301e32fe0e2ab"
+      }
+    },
+    "mt-month-end-close": {
+      "version": "1.0.0",
+      "sha256": {
+        "SKILL.md": "579036b7da5d855a91d18daf6fac802970349c011b3e1cc11716058e67ac69a0",
+        "references/close-checklist.md": "d595b159e04275f861beb3c82ced7e423a6029b71a1fc0c59d1140d263ba4994"
       }
     }
   }
