@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "suite_version": "1.6.0",
+  "suite_version": "1.7.0",
   "description": "Modern Trade analytics and professional capability skill suite. Canonical source; installed copies are generated artifacts.",
   "targets": {
     "project-codex": ".agents/skills",
@@ -276,6 +276,32 @@
         "mapping-approval-governor",
         "sales-data-reconciliation",
         "change-verification"
+      ],
+      "sha256": {}
+    },
+    {
+      "name": "promo-price-economics",
+      "version": "1.0.0",
+      "source": "skills/promo-price-economics",
+      "dependencies": [],
+      "handoffs": [
+        "modern-trade-sales-growth",
+        "demand-inventory-planning",
+        "sales-data-reconciliation",
+        "executive-commercial-storytelling"
+      ],
+      "sha256": {}
+    },
+    {
+      "name": "mt-month-end-close",
+      "version": "1.0.0",
+      "source": "skills/mt-month-end-close",
+      "dependencies": [],
+      "handoffs": [
+        "sales-data-reconciliation",
+        "data-freshness-coverage",
+        "executive-commercial-storytelling",
+        "retail-execution-tracking"
       ],
       "sha256": {}
     }
