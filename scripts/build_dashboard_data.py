@@ -7225,7 +7225,15 @@ def detail_records_real(src, max_rows=20000, output_dir=None):
             "Excel date serial); sample Month values: "
             f"{df['Month'].head(5).tolist() if 'Month' in df else 'N/A'}")
     df["_Brand"] = df["brand"].map(canon_brand)
-    df["_Zone"] = df["Zone"].map(canon_zone)
+    # Zone per customer code from the confirmed CustomerCode_Zone_State_Mapping (Chhattisgarh and
+    # Vidarbha -> Central), the same rule the FY26 MT restatement (#302) uses, so detail rows tie to the
+    # zone totals. The article files carry an older Zone tag (CG/Vidarbha = West); it stays the fallback
+    # for any customer code the mapping does not list.
+    if "Cust-SAP Code" in df.columns:
+        from restate_fy26_mt import mapped_zone
+        df["_Zone"] = mapped_zone(df).map(canon_zone)
+    else:
+        df["_Zone"] = df["Zone"].map(canon_zone)
     df["_State"] = (df["State"].map(canon_state).fillna("") if "State" in df.columns else "")
     _CHAN_MAP = {"mt": "MT", "eb2b": "EB2B", "sis": "SIS"}
     df["_Chan"] = df["Channel"].astype(str).str.strip().map(
